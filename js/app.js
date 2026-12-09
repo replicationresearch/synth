@@ -8,6 +8,7 @@
   var CodeGen = R2.CodeGen;
   var ReportGen = R2.ReportGen;
   var Examples = R2.Examples;
+  var WebRRunner = R2.WebRRunner;
 
   var state = {
     activeMode: 'browser',
@@ -106,19 +107,31 @@
   // Path A: Browser Synthesizer
   // -------------------------------------------------------------------------
 
-  function showError(msg) {
+  function showError(msg, offerJsFallback) {
     el('parse-error-msg').textContent = msg;
     el('parse-error-banner').hidden = !msg;
+    el('fallback-js-row').hidden = !(msg && offerJsFallback);
   }
 
-  function showBinaryBridge(filename, binInfo) {
+  function showWebRStatus(msg) {
+    if (!msg) {
+      el('webr-status-banner').hidden = true;
+      el('webr-status-msg').textContent = '';
+      return;
+    }
+    el('webr-status-msg').textContent = msg;
+    el('webr-status-banner').hidden = false;
+  }
+
+  function showBinaryBridge(filename, binInfo, extraError) {
     var wrap = el('binary-bridge-msg');
     clearChildren(wrap);
     var strong = document.createElement('strong');
     strong.textContent = binInfo.label + ' detected (' + filename + '): ';
     wrap.appendChild(strong);
     wrap.appendChild(document.createTextNode(
-      'Statistical software files (.sav, .dta, .xlsx, .rds) are easiest to synthesize locally without exporting CSV first. We have pre-filled the Local R / Python Script Generator with "' + filename + '" for you.'
+      (extraError ? ('Could not read locally via WebR (' + extraError + '). ') : '') +
+      'We have pre-filled the local R synthpop script for "' + filename + '" so you can run it directly in R / RStudio.'
     ));
     el('binary-bridge-banner').hidden = false;
 
@@ -131,6 +144,8 @@
   function hideBanners() {
     el('binary-bridge-banner').hidden = true;
     el('parse-error-banner').hidden = true;
+    el('fallback-js-row').hidden = true;
+    showWebRStatus('');
   }
 
   function clearBrowserData() {
@@ -158,9 +173,19 @@
 
       el('dataset-badge-name').textContent = state.sourceName;
       el('dataset-badge-dims').textContent = parsed.rows.length + ' rows x ' + parsed.headers.length + ' cols';
-      el('dataset-badge-delim').textContent = parsed.format === 'json'
-        ? 'JSON'
-        : (parsed.delimiter === ';' ? 'CSV (semicolon)' : (parsed.delimiter === '\t' ? 'TSV' : 'CSV'));
+      var binMeta = Parser.detectBinaryFormat(state.sourceName);
+      el('dataset-badge-delim').textContent = binMeta
+        ? (binMeta.label + ' via R')
+        : (parsed.format === 'json'
+          ? 'JSON'
+          : (parsed.delimiter === ';' ? 'CSV (semicolon)' : (parsed.delimiter === '\t' ? 'TSV' : 'CSV')));
+
+      // Sync binary filename/format pre-fill for Path B & R download button
+      if (binMeta) {
+        el('cg-filename').value = state.sourceName;
+        el('cg-format').value = binMeta.format;
+        renderCodeGenOutput();
+      }
 
       var flaggedCount = state.schema.filter(function (c) { return c.action !== 'synthesize'; }).length;
       el('dataset-badge-privacy').textContent = flaggedCount > 0
@@ -182,7 +207,26 @@
     hideBanners();
     var binInfo = Parser.detectBinaryFormat(file.name);
     if (binInfo) {
-      showBinaryBridge(file.name, binInfo);
+      if (window.location.protocol === 'file:' || !WebRRunner) {
+        showBinaryBridge(file.name, binInfo);
+        return;
+      }
+      var binReader = new FileReader();
+      binReader.onload = async function (ev) {
+        try {
+          showWebRStatus('Loading R (' + (binInfo.format === 'sav' || binInfo.format === 'dta' ? 'haven' : (binInfo.format === 'xlsx' ? 'readxl' : 'base R')) + ') locally in your browser to read "' + file.name + '"...');
+          var csvText = await WebRRunner.parseBinaryWithWebR(file.name, new Uint8Array(ev.target.result), showWebRStatus);
+          showWebRStatus('');
+          loadRawTextDataset(csvText, file.name);
+        } catch (err) {
+          showWebRStatus('');
+          showBinaryBridge(file.name, binInfo, err && err.message ? err.message : String(err));
+        }
+      };
+      binReader.onerror = function () {
+        showBinaryBridge(file.name, binInfo, 'FileReader error');
+      };
+      binReader.readAsArrayBuffer(file);
       return;
     }
     var reader = new FileReader();
@@ -265,15 +309,22 @@
     });
   }
 
-  function runBrowserSynthesis() {
+  async function runBrowserSynthesis(forceEngine) {
     if (!state.origData) return;
     showError('');
+    showWebRStatus('');
 
     var activeCount = state.schema.filter(function (c) { return c.action === 'synthesize'; }).length;
     var idCount = state.schema.filter(function (c) { return c.action === 'syn_id'; }).length;
     if (activeCount === 0 && idCount === 0) {
       showError('At least one column must be set to "Synthesize" or "Replace with synthetic ID".');
       return;
+    }
+
+    var engineChoice = forceEngine || (el('synth-engine') ? el('synth-engine').value : 'webr');
+    if (window.location.protocol === 'file:' && engineChoice === 'webr' && !forceEngine) {
+      engineChoice = 'js';
+      el('synth-engine').value = 'js';
     }
 
     var opts = {
@@ -286,20 +337,51 @@
       clamp: Boolean(el('synth-clamp').checked)
     };
 
-    var synRes = Engine.synthesize({
-      headers: state.origData.headers,
-      rows: state.origData.rows,
-      schema: state.schema,
-      options: opts
-    });
-    synRes.meta.sourceName = state.sourceName;
+    var runBtn = el('btn-run-synth');
+    var prevBtnText = runBtn.textContent;
+    runBtn.disabled = true;
 
-    var evalRes = Stats.evaluateSynthesis(state.origData, synRes, state.schema);
-    state.synResult = synRes;
-    state.evalResult = evalRes;
+    try {
+      var synRes;
+      if (engineChoice === 'webr' && WebRRunner) {
+        runBtn.textContent = 'Running R synthpop in browser...';
+        synRes = await WebRRunner.synthesizeWithWebR({
+          headers: state.origData.headers,
+          rows: state.origData.rows,
+          schema: state.schema,
+          options: opts,
+          onStatus: showWebRStatus
+        });
+        showWebRStatus('');
+      } else {
+        synRes = Engine.synthesize({
+          headers: state.origData.headers,
+          rows: state.origData.rows,
+          schema: state.schema,
+          options: opts
+        });
+        synRes.meta.engine = 'js-offline';
+      }
 
-    renderSynthesisResults(synRes, evalRes);
-    el('synth-results-area').hidden = false;
+      synRes.meta.sourceName = state.sourceName;
+      var evalRes = Stats.evaluateSynthesis(state.origData, synRes, state.schema);
+      state.synResult = synRes;
+      state.evalResult = evalRes;
+
+      renderSynthesisResults(synRes, evalRes);
+      el('synth-results-area').hidden = false;
+    } catch (err) {
+      showWebRStatus('');
+      showError(
+        'R synthpop (WebR) could not run in this browser session: ' +
+        (err && err.message ? err.message : String(err)) +
+        '. You can switch immediately to the offline built-in engine below or copy the R script in Path B.',
+        true
+      );
+    } finally {
+      runBtn.disabled = false;
+      runBtn.textContent = prevBtnText;
+    }
   }
 
   function addMetricCard(parent, label, value, sub) {
@@ -348,7 +430,8 @@
 
     var grid = el('metric-grid-wrap');
     clearChildren(grid);
-    addMetricCard(grid, 'Output dimensions', synRes.meta.nSyn + ' x ' + synRes.headers.length,
+    var engineBadge = synRes.meta.engine === 'webr-synthpop' ? 'R synthpop (WebR)' : 'Built-in JS engine';
+    addMetricCard(grid, 'Output (' + engineBadge + ')', synRes.meta.nSyn + ' x ' + synRes.headers.length,
       synRes.meta.droppedCols.length + ' col(s) dropped');
     addMetricCard(grid, 'Replicated uniques', String(disc.replicatedUniques),
       'of ' + disc.origUniqueRows + ' unique orig rows');
@@ -578,7 +661,13 @@
       state.schema = Parser.inferSchema(state.origData.headers, state.origData.rows);
       renderSchemaTable();
     });
-    el('btn-run-synth').addEventListener('click', runBrowserSynthesis);
+    el('btn-run-synth').addEventListener('click', function () {
+      runBrowserSynthesis();
+    });
+    el('btn-fallback-js-synth').addEventListener('click', function () {
+      el('synth-engine').value = 'js';
+      runBrowserSynthesis('js');
+    });
 
     // Browser downloads
     el('btn-dl-csv').addEventListener('click', function () {
@@ -593,6 +682,24 @@
     el('btn-dl-readme').addEventListener('click', function () {
       if (!state.synResult || !state.evalResult) return;
       downloadBlob('README_SYNTHETIC_DATA.md', ReportGen.buildReadmeMd(state.evalResult, state.synResult.meta), 'text/markdown;charset=utf-8');
+    });
+    el('btn-dl-r-script').addEventListener('click', function () {
+      var fname = state.sourceName || 'dataset.csv';
+      var detectedFmt = CodeGen.detectFormatFromFilename(fname) || (state.origData && state.origData.format) || 'csv';
+      var rMethod = el('synth-method').value === 'copula' ? 'parametric' : el('synth-method').value;
+      var rCode = CodeGen.generateRCode({
+        filename: fname,
+        format: detectedFmt,
+        method: rMethod,
+        seed: Number(el('synth-seed').value) || 2026,
+        nSyn: el('synth-n').value ? Number(el('synth-n').value) : null,
+        minBucket: Number(el('synth-min-bucket').value) || 5,
+        includeDisclosure: true,
+        includeReadme: true,
+        variables: state.schema.map(function (c) { return { name: c.name, role: c.action }; })
+      });
+      var stem = CodeGen.stemFilename(fname);
+      downloadBlob('synthesize_' + stem + '.R', rCode, 'text/plain;charset=utf-8');
     });
 
     // Local Code Generator controls
@@ -648,6 +755,11 @@
       copyText(Examples.CITATIONS.bibtex, el('btn-copy-bibtex'), 'Copy BibTeX');
       el('citation-feedback').textContent = 'BibTeX entries copied to clipboard.';
     });
+
+    // Default to JS engine only on local file:// URLs (where CDN/worker loading is unavailable)
+    if (window.location.protocol === 'file:' && el('synth-engine')) {
+      el('synth-engine').value = 'js';
+    }
 
     // Initialize Code Generator output immediately
     renderCodeGenOutput();

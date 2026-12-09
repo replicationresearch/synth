@@ -283,11 +283,12 @@
     var extraPkg = format === 'sav' ? ' pyreadstat' : (format === 'xlsx' ? ' openpyxl' : (format === 'rds' || format === 'rdata' ? ' pyreadr' : ''));
     var lines = [
       '"""',
-      'R2 Synthetic Data Generator — Local Reproducible Python Script (Sequential CART)',
+      'R2 Synthetic Data Generator — Python Fallback Script (Sequential CART)',
       'Generated for: ' + escapeSingleQuoted(filename) + ' (https://www.replicationresearch.org/synth/)',
       '',
-      'Implements Reiter (2005) / synthpop-style sequential CART synthesis with leaf donor',
-      'sampling using pandas + scikit-learn (alternative libraries: sdv, metasyn).',
+      'TIP: When R is available, prefer the R synthpop script (https://doi.org/10.18637/jss.v074.i11).',
+      'This Python fallback implements Reiter (2005) sequential CART synthesis with leaf',
+      'donor sampling using pandas + scikit-learn.',
       'One-time install: pip install numpy pandas scikit-learn' + extraPkg,
       '"""',
       'import re',

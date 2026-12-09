@@ -47,10 +47,14 @@
     }).join(', ') + (catStats.levels.length > 3 ? ' (+' + (catStats.levels.length - 3) + ')' : '');
   }
 
-  function methodLabel(m) {
-    if (m === 'cart') return 'Sequential CART (synthpop-style classification & regression trees)';
-    if (m === 'copula') return 'Gaussian Copula (rank-correlation preserving)';
-    return 'Independent Marginals (per-column bootstrap; cross-variable associations broken)';
+  function methodLabel(metaOrMethod) {
+    var m = typeof metaOrMethod === 'string' ? metaOrMethod : (metaOrMethod && metaOrMethod.method);
+    var eng = (metaOrMethod && typeof metaOrMethod === 'object' && metaOrMethod.engine === 'webr-synthpop')
+      ? 'R synthpop via WebR — '
+      : '';
+    if (m === 'cart') return eng + 'Sequential CART (synthpop classification & regression trees)';
+    if (m === 'copula' || m === 'parametric') return eng + (eng ? 'Parametric (synthpop default models)' : 'Gaussian Copula (rank-correlation preserving)');
+    return eng + 'Independent Marginals (per-column bootstrap; cross-variable associations broken)';
   }
 
   /**
@@ -119,7 +123,7 @@
       '<div class="meta">' +
       '<strong>Source dataset label:</strong> ' + escHtml(meta.sourceName || 'dataset') + ' &nbsp;·&nbsp; ' +
       '<strong>Generated:</strong> ' + escHtml(timestamp) + '<br>' +
-      '<strong>Method:</strong> ' + escHtml(methodLabel(meta.method)) + ' &nbsp;·&nbsp; ' +
+      '<strong>Method:</strong> ' + escHtml(methodLabel(meta)) + ' &nbsp;·&nbsp; ' +
       '<strong>Seed:</strong> <code>' + escHtml(meta.seed) + '</code> &nbsp;·&nbsp; ' +
       '<strong>Rows:</strong> ' + escHtml(meta.nSyn) + ' synthetic (from ' + escHtml(meta.nOrig) + ' original)<br>' +
       '<strong>Dropped columns (excluded before synthesis):</strong> ' + escHtml(meta.droppedCols.length ? meta.droppedCols.join(', ') : 'None') + '<br>' +
@@ -137,7 +141,9 @@
       '<h2>3. Correlation structure preservation</h2>\n' +
       corrBlock + '\n' +
       '<h2>4. Methodological attribution</h2>\n' +
-      '<p>Generated locally with the <a href="https://www.replicationresearch.org/synth/">R2 Synthetic Data Generator</a> (100% browser-side, zero upload), implementing sequential CART synthesis principles from Reiter (2005) and <code>synthpop</code> (Nowok, Raab, &amp; Dibben, 2016, <em>Journal of Statistical Software</em>, doi:10.18637/jss.v074.i11).</p>\n' +
+      '<p>Generated locally with the <a href="https://www.replicationresearch.org/synth/">R2 Synthetic Data Generator</a> (100% client-side, zero upload' +
+      (meta.engine === 'webr-synthpop' ? '; executed via R <code>synthpop</code> on WebR WebAssembly' : '; offline built-in engine') +
+      '), implementing sequential CART synthesis principles from Reiter (2005) and <code>synthpop</code> (Nowok, Raab, &amp; Dibben, 2016, <em>Journal of Statistical Software</em>, doi:10.18637/jss.v074.i11).</p>\n' +
       '</body></html>\n';
   }
 
@@ -158,8 +164,8 @@
       '',
       '## Generation Provenance',
       '- **Source filename:** `' + (meta.sourceName || 'dataset') + '`',
-      '- **Generator:** R2 Synthetic Data Generator (`https://www.replicationresearch.org/synth/`, local browser-only execution)',
-      '- **Method:** `' + meta.method + '` (' + methodLabel(meta.method) + ')',
+      '- **Generator:** R2 Synthetic Data Generator (`https://www.replicationresearch.org/synth/`, ' + (meta.engine === 'webr-synthpop' ? 'R `synthpop` via WebR locally in browser)' : 'local browser-only execution)'),
+      '- **Method:** `' + meta.method + '` (' + methodLabel(meta) + ')',
       '- **Random seed:** `' + meta.seed + '`',
       '- **Dimensions:** ' + meta.nSyn + ' synthetic rows (from ' + meta.nOrig + ' original rows) x ' + (meta.synIdCols.length + meta.synthesizedCols.length) + ' output columns',
       '- **Dropped PII / free-text columns:** ' + (meta.droppedCols.length ? meta.droppedCols.join(', ') : 'None'),

@@ -11,6 +11,7 @@ var Stats = require('../js/stats.js');
 var CodeGen = require('../js/code-gen.js');
 var ReportGen = require('../js/report-gen.js');
 var Examples = require('../js/examples.js');
+var WebRRunner = require('../js/webr-runner.js');
 
 var ROOT = path.resolve(__dirname, '..');
 
@@ -190,11 +191,37 @@ runTest('HTML report & README contain zero raw PII or participant records', func
   assert.ok(readmeMd.indexOf('Nowok, B., Raab, G. M., & Dibben, C. (2016)') !== -1);
 });
 
-runTest('index.html strict CSP, zero external scripts/CSS, and DOM ID parity with js/app.js', function () {
+runTest('WebRRunner generates valid R scripts for binary import & synthpop synthesis', function () {
+  ['sav', 'dta', 'xlsx', 'rds', 'rdata'].forEach(function (ext) {
+    var b = WebRRunner.buildBinaryParseScript(ext, '/tmp/in.' + ext, '/tmp/out.csv');
+    assert.ok(b.script.indexOf('write.csv') !== -1);
+    assert.ok(b.script.indexOf('tryCatch') !== -1);
+  });
+
+  var parsed = Parser.parseDatasetText(Examples.EXAMPLE_DATASET_CSV, Examples.EXAMPLE_FILENAME);
+  var schema = Parser.inferSchema(parsed.headers, parsed.rows);
+  var activeCols = schema.filter(function (c) { return c.action === 'synthesize'; });
+  var synScript = WebRRunner.buildSynthpopScript(activeCols, {
+    method: 'cart',
+    seed: 2026,
+    nSyn: 60,
+    minBucket: 5,
+    smoothPct: 5,
+    clamp: true
+  }, '/tmp/in.csv', '/tmp/out.csv');
+
+  assert.ok(synScript.indexOf('synthpop::syn(') !== -1);
+  assert.ok(synScript.indexOf('synthpop::replicated.uniques(') !== -1);
+  assert.ok(synScript.indexOf('make.names(') !== -1);
+});
+
+runTest('index.html strict WebR CSP, zero inline JS, and DOM ID parity with js/app.js', function () {
   var html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   var appJs = fs.readFileSync(path.join(ROOT, 'js', 'app.js'), 'utf8');
 
-  assert.ok(html.indexOf("connect-src 'none'") !== -1, 'Strict connect-src none CSP missing');
+  assert.ok(html.indexOf("form-action 'none'") !== -1, 'CSP form-action none missing');
+  assert.ok(html.indexOf("connect-src 'self' https://webr.r-wasm.org https://repo.r-wasm.org") !== -1, 'Scoped WebR connect-src CSP missing');
+  assert.ok(html.indexOf('js/webr-runner.js') !== -1, 'webr-runner.js script tag missing');
   assert.ok(!/<script(?![^>]*\bsrc=)[^>]*>[^<]+<\/script>/i.test(html), 'Inline script detected in index.html');
   assert.ok(!/\son[a-z]+\s*=/i.test(html), 'Inline event handler detected in index.html');
   assert.ok(!/<(?:script|link)[^>]+https?:\/\//i.test(html), 'External script or stylesheet CDN URL found in index.html');

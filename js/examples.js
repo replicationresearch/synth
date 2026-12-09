@@ -98,6 +98,7 @@
   var CITATIONS = {
     apa: [
       'Nowok, B., Raab, G. M., & Dibben, C. (2016). synthpop: Bespoke creation of synthetic data in R. Journal of Statistical Software, 74(11), 1-26. https://doi.org/10.18637/jss.v074.i11',
+      'Stagg, G., Henry, L., et al. (2024). webR: R in the Web Browser via WebAssembly. Posit Software, PBC. https://docs.r-wasm.org/webr/',
       'Quintana, D. S. (2020). A synthetic dataset primer for the biobehavioural sciences to promote reproducibility and hypothesis generation. eLife, 9, e53275. https://doi.org/10.7554/eLife.53275',
       'Reiter, J. P. (2005). Using CART to generate partially synthetic, public use microdata. Journal of Official Statistics, 21(3), 441-462.',
       'Patki, N., Wedge, R., & Veeramachaneni, K. (2016). The Synthetic Data Vault. IEEE International Conference on Data Science and Advanced Analytics (DSAA), 399-410. https://doi.org/10.1109/DSAA.2016.49',

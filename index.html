@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'self';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' blob: https://webr.r-wasm.org; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://webr.r-wasm.org https://repo.r-wasm.org; form-action 'none'; base-uri 'self';">
   <title>R2 Synthetic Data Generator — Replication Research</title>
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="stylesheet" href="style.css">
@@ -14,6 +14,7 @@
   <script defer src="js/code-gen.js"></script>
   <script defer src="js/report-gen.js"></script>
   <script defer src="js/examples.js"></script>
+  <script defer src="js/webr-runner.js"></script>
   <script defer src="js/app.js"></script>
 </head>
 <body>
@@ -30,12 +31,12 @@
       </div>
       <h1>Synthetic data generator</h1>
       <p class="r2-description">
-        Create a shareable, pipeline-verifiable synthetic dataset when participant-level data cannot be released publicly (consent restrictions, ethics, sensitive or clinical records). Either synthesize CSV/TSV/JSON data directly in your browser without uploading a single byte, or generate ready-to-run local R (<code>synthpop</code>) and Python scripts from your dataset metadata without opening your data file at all.
+        Create a shareable, pipeline-verifiable synthetic dataset using R&rsquo;s <code>synthpop</code> package when participant-level data cannot be released publicly (consent restrictions, ethics, sensitive or clinical records). Either run real R <code>synthpop::syn()</code> directly inside your browser via WebR without uploading any data, or generate a ready-to-run local R script without opening your data file at all.
       </p>
       <div class="privacy-bar">
-        <span class="pill pill-green">100% local &middot; Zero network upload</span>
-        <span class="pill pill-accent">Enforced CSP: <code>connect-src 'none'</code></span>
-        <span class="pill pill-gray">Works offline via <code>file:///</code></span>
+        <span class="pill pill-green">100% local in browser &middot; Zero data upload</span>
+        <span class="pill pill-accent">Real R <code>synthpop</code> via WebR (WASM)</span>
+        <span class="pill pill-gray">Offline JS fallback via <code>file:///</code></span>
       </div>
     </div>
   </header>
@@ -45,8 +46,8 @@
       <h4>Contents</h4>
       <ul>
         <li><a href="#choose-mode">Workflow</a></li>
-        <li><a href="#browser-synth" id="toc-browser">1. Browser synthesizer</a></li>
-        <li><a href="#code-gen" id="toc-code">2. Local R / Python script</a></li>
+        <li><a href="#browser-synth" id="toc-browser">1. Browser synthesizer (R synthpop)</a></li>
+        <li><a href="#code-gen" id="toc-code">2. Local R script (synthpop)</a></li>
         <li><a href="#guidance">When to use what</a></li>
         <li><a href="#responsible-use" class="toc-sub">Responsible use</a></li>
         <li><a href="#credits">Credits &amp; citations</a></li>
@@ -59,13 +60,13 @@
         <div class="mode-grid" role="tablist" aria-label="Synthetic data workflow">
           <button type="button" class="mode-card is-active" id="mode-btn-browser" role="tab" aria-selected="true" aria-controls="mode-panel-browser">
             <span class="mode-card-tag">Path A &middot; Zero upload in browser</span>
-            <span class="mode-card-title">Synthesize CSV / TSV / JSON directly</span>
-            <span class="mode-card-desc">Runs entirely inside local browser memory (blocked from network requests via CSP). Auto-detects IDs and free text, runs sequential CART or Gaussian Copula synthesis, checks disclosure risk, and exports CSV + report + README.</span>
+            <span class="mode-card-title">Synthesize directly with R (<code>synthpop</code>)</span>
+            <span class="mode-card-desc">Runs real R <code>synthpop::syn()</code> locally in browser WebAssembly (or the instant JS engine offline). Reads <code>.csv</code>, <code>.tsv</code>, <code>.json</code>, plus SPSS <code>.sav</code>, Stata <code>.dta</code>, Excel <code>.xlsx</code>, and <code>.rds</code> locally, masks IDs/PII, checks disclosure risk, and exports CSV + report + R script.</span>
           </button>
           <button type="button" class="mode-card" id="mode-btn-code" role="tab" aria-selected="false" aria-controls="mode-panel-code">
             <span class="mode-card-tag">Path B &middot; No file loaded</span>
-            <span class="mode-card-title">Generate local R / Python script</span>
-            <span class="mode-card-desc">Ideal for SPSS (<code>.sav</code>), Stata (<code>.dta</code>), Excel (<code>.xlsx</code>), R (<code>.rds</code>), or governed files that cannot leave your statistical environment. Enter filename, format, and optional variable names to get ready-to-run code.</span>
+            <span class="mode-card-title">Generate local R script (<code>synthpop</code>)</span>
+            <span class="mode-card-desc">Prefer keeping SPSS (<code>.sav</code>), Stata (<code>.dta</code>), Excel (<code>.xlsx</code>), R (<code>.rds</code>), or governed files strictly inside RStudio / R? Enter filename, format, and optional variable names to get a clean <code>synthpop</code> script (with optional Python fallback).</span>
           </button>
         </div>
       </section>
@@ -74,12 +75,12 @@
       <!-- PATH A: CLIENT-SIDE BROWSER SYNTHESIZER                         -->
       <!-- =============================================================== -->
       <section id="mode-panel-browser" class="mode-panel" aria-labelledby="mode-btn-browser">
-        <h2 id="browser-synth">1. Synthesize directly in your browser (zero upload)</h2>
+        <h2 id="browser-synth">1. Synthesize directly in your browser with R <code>synthpop</code> (zero upload)</h2>
 
         <div class="dropzone" id="dropzone">
-          <p><strong>Drop a tabular dataset here</strong> (<code>.csv</code> comma or semicolon, <code>.tsv</code>, or <code>.json</code>)</p>
-          <p class="dropzone-sub">Nothing leaves your device &mdash; this page enforces <code>connect-src 'none'</code> in its Content Security Policy, so browser-level uploads are technically blocked.</p>
-          <input type="file" id="file-input" class="sr-only" accept=".csv,.tsv,.txt,.json,.sav,.dta,.xlsx,.xls,.rds,.rdata,.rda">
+          <p><strong>Drop a dataset here</strong> (<code>.csv</code>, <code>.tsv</code>, <code>.json</code>, or <code>.sav</code> / <code>.dta</code> / <code>.xlsx</code> / <code>.rds</code> via local R)</p>
+          <p class="dropzone-sub">Zero data leave your device &mdash; R runs locally inside WebAssembly (network access restricted via CSP strictly to read-only R package bundles from <code>webr.r-wasm.org</code> &amp; <code>repo.r-wasm.org</code>, with <code>form-action 'none'</code>).</p>
+          <input type="file" id="file-input" class="sr-only" accept=".csv,.tsv,.txt,.json,.sav,.zsav,.por,.dta,.xlsx,.xls,.rds,.rdata,.rda">
           <div class="btn-row" style="justify-content:center; margin-top:0.8rem;">
             <button type="button" class="btn primary" id="btn-browse-file">Choose local file</button>
             <button type="button" class="btn" id="btn-load-example">Try example study dataset (60 rows)</button>
@@ -87,15 +88,22 @@
           </div>
         </div>
 
+        <div class="callout" id="webr-status-banner" hidden>
+          <strong>R (WebR):</strong> <span id="webr-status-msg">Initializing...</span>
+        </div>
+
         <div class="callout amber" id="binary-bridge-banner" hidden>
           <div id="binary-bridge-msg"></div>
           <div class="btn-row" style="margin-bottom:0;">
-            <button type="button" class="btn primary small" id="btn-switch-to-codegen">Open pre-filled R / Python script</button>
+            <button type="button" class="btn primary small" id="btn-switch-to-codegen">Open pre-filled R synthpop script</button>
           </div>
         </div>
 
         <div class="callout red" id="parse-error-banner" hidden>
-          <span id="parse-error-msg"></span>
+          <div id="parse-error-msg"></div>
+          <div class="btn-row" id="fallback-js-row" style="margin-bottom:0;" hidden>
+            <button type="button" class="btn small" id="btn-fallback-js-synth">Use offline built-in JS engine instead</button>
+          </div>
         </div>
 
         <div id="browser-loaded-area" hidden>
@@ -131,11 +139,19 @@
           <h3>Step 2 &mdash; Configure synthesis &amp; run</h3>
           <div class="form-grid">
             <div class="field">
+              <label for="synth-engine">Synthesis engine</label>
+              <select id="synth-engine">
+                <option value="webr" selected>R synthpop package (WebR in browser — recommended)</option>
+                <option value="js">Instant built-in JS engine (offline fallback)</option>
+              </select>
+              <span class="field-hint">WebR downloads R + synthpop once (~15–20 s first run), then runs locally.</span>
+            </div>
+            <div class="field">
               <label for="synth-method">Synthesis method</label>
               <select id="synth-method">
-                <option value="cart" selected>Sequential CART (synthpop-style, recommended)</option>
-                <option value="copula">Gaussian Copula (rank-correlation preserving)</option>
-                <option value="sample">Independent Marginals (no cross-column links)</option>
+                <option value="cart" selected>Sequential CART ("cart" — recommended)</option>
+                <option value="copula">Parametric / Copula (R "parametric" · JS copula)</option>
+                <option value="sample">Independent marginals ("sample" — zero associations)</option>
               </select>
               <span class="field-hint">CART models conditional splits &amp; missingness sequentially.</span>
             </div>
@@ -190,6 +206,7 @@
               <button type="button" class="btn primary" id="btn-dl-csv">Download synthetic CSV</button>
               <button type="button" class="btn" id="btn-dl-report">Download verification report (HTML)</button>
               <button type="button" class="btn ghost" id="btn-dl-readme">Download README_SYNTHETIC_DATA.md</button>
+              <button type="button" class="btn ghost" id="btn-dl-r-script">Download reproducible R script (.R)</button>
             </div>
 
             <h3>Univariate distribution fidelity</h3>
@@ -236,12 +253,12 @@
       </section>
 
       <!-- =============================================================== -->
-      <!-- PATH B: LOCAL SCRIPT GENERATOR (R / PYTHON)                     -->
+      <!-- PATH B: LOCAL R SCRIPT GENERATOR (SYNTHPOP)                     -->
       <!-- =============================================================== -->
       <section id="mode-panel-code" class="mode-panel" aria-labelledby="mode-btn-code" hidden>
-        <h2 id="code-gen">2. Generate local R / Python synthesis code (no data opened)</h2>
+        <h2 id="code-gen">2. Generate local R synthesis script (<code>synthpop</code> &mdash; no data opened)</h2>
         <p class="note">
-          Prefer keeping SPSS (<code>.sav</code>), Stata (<code>.dta</code>), Excel (<code>.xlsx</code>), or sensitive research files completely outside the browser? Fill in just your filename, format, and optional variable names to get a clean, reproducible script using <code>synthpop</code> (R) or sequential CART trees in Python.
+          Prefer keeping SPSS (<code>.sav</code>), Stata (<code>.dta</code>), Excel (<code>.xlsx</code>), R (<code>.rds</code>), or sensitive research files completely outside the browser? Fill in just your filename, format, and optional variable names to get a clean, reproducible R script using <code>synthpop</code> (with an optional Python fallback).
         </p>
 
         <div class="btn-row">
@@ -323,7 +340,7 @@
 
         <div class="tab-bar">
           <button type="button" class="tab-btn is-active" id="lang-btn-r">R script (<code>synthpop</code> &mdash; recommended)</button>
-          <button type="button" class="tab-btn" id="lang-btn-py">Python script (<code>pandas</code> + <code>scikit-learn</code>)</button>
+          <button type="button" class="tab-btn" id="lang-btn-py">Python fallback (if R is unavailable)</button>
         </div>
 
         <div class="btn-row">
@@ -402,10 +419,11 @@
 
         <ul class="credit-list">
           <li>
-            <div class="credit-title"><code>synthpop</code> (R package &amp; sequential CART + <code>replicated.uniques()</code> paradigm)</div>
+            <div class="credit-title"><code>synthpop</code> &amp; <code>webR</code> (in-browser R + <code>replicated.uniques()</code>)</div>
             <div class="credit-meta">
               Nowok, B., Raab, G. M., &amp; Dibben, C. (2016). <em>synthpop</em>: Bespoke creation of synthetic data in R. <em>Journal of Statistical Software</em>, 74(11), 1&ndash;26.
-              <a href="https://doi.org/10.18637/jss.v074.i11" target="_blank" rel="noopener">https://doi.org/10.18637/jss.v074.i11</a>
+              <a href="https://doi.org/10.18637/jss.v074.i11" target="_blank" rel="noopener">https://doi.org/10.18637/jss.v074.i11</a><br>
+              &bull; In-browser R WebAssembly runtime: <a href="https://docs.r-wasm.org/webr/" target="_blank" rel="noopener"><code>webR</code></a> (Stagg, Henry, &amp; Posit Software, <a href="https://github.com/r-wasm/webr" target="_blank" rel="noopener">GitHub</a>).
             </div>
           </li>
           <li>
