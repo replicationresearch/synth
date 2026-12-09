@@ -9,6 +9,7 @@
   var ReportGen = R2.ReportGen;
   var Examples = R2.Examples;
   var WebRRunner = R2.WebRRunner;
+  var Zip = R2.Zip;
 
   var state = {
     activeMode: 'browser',
@@ -38,7 +39,7 @@
   }
 
   function formatNum(v, dp) {
-    if (v === null || v === undefined || Number.isNaN(v)) return '—';
+    if (v === null || v === undefined || Number.isNaN(v)) return 'N/A';
     return Number(v).toFixed(dp === undefined ? 2 : dp);
   }
 
@@ -457,10 +458,10 @@
       } else {
         oStr = u.orig.levels.slice(0, 3).map(function (l) {
           return l + ' (' + ((u.orig.props[l] || 0) * 100).toFixed(1) + '%)';
-        }).join(', ') + ' · miss ' + formatNum(u.orig.missPct, 1) + '%';
+        }).join(', ') + ', missing ' + formatNum(u.orig.missPct, 1) + '%';
         sStr = u.syn.levels.slice(0, 3).map(function (l) {
           return l + ' (' + ((u.syn.props[l] || 0) * 100).toFixed(1) + '%)';
-        }).join(', ') + ' · miss ' + formatNum(u.syn.missPct, 1) + '%';
+        }).join(', ') + ', missing ' + formatNum(u.syn.missPct, 1) + '%';
       }
       tr.appendChild(makeCell(oStr));
       tr.appendChild(makeCell(sStr));
@@ -608,7 +609,7 @@
   }
 
   // -------------------------------------------------------------------------
-  // Event Wiring (zero inline handlers — strict CSP safe)
+  // Event Wiring (zero inline handlers: strict CSP safe)
   // -------------------------------------------------------------------------
 
   function init() {
@@ -670,6 +671,35 @@
     });
 
     // Browser downloads
+    function buildActiveRScript() {
+      var fname = state.sourceName || 'dataset.csv';
+      var detectedFmt = CodeGen.detectFormatFromFilename(fname) || (state.origData && state.origData.format) || 'csv';
+      var rMethod = el('synth-method').value === 'copula' ? 'parametric' : el('synth-method').value;
+      return CodeGen.generateRCode({
+        filename: fname,
+        format: detectedFmt,
+        method: rMethod,
+        seed: Number(el('synth-seed').value) || 2026,
+        nSyn: el('synth-n').value ? Number(el('synth-n').value) : null,
+        minBucket: Number(el('synth-min-bucket').value) || 5,
+        includeDisclosure: true,
+        includeReadme: true,
+        variables: state.schema.map(function (c) { return { name: c.name, role: c.action }; })
+      });
+    }
+
+    el('btn-dl-all').addEventListener('click', function () {
+      if (!state.synResult || !state.evalResult || !Zip) return;
+      var stem = CodeGen.stemFilename(state.sourceName || 'dataset');
+      var entries = [
+        { name: 'synthetic_' + stem + '.csv', content: ReportGen.toCSV(state.synResult.headers, state.synResult.rows) },
+        { name: 'SYNTHETIC_DATA_REPORT.html', content: ReportGen.buildHtmlReport(state.evalResult, state.synResult.meta) },
+        { name: 'README_SYNTHETIC_DATA.md', content: ReportGen.buildReadmeMd(state.evalResult, state.synResult.meta) },
+        { name: 'synthesize_' + stem + '.R', content: buildActiveRScript() }
+      ];
+      var zipBytes = Zip.createZipBytes(entries);
+      downloadBlob('synthetic_' + stem + '_all.zip', zipBytes, 'application/zip');
+    });
     el('btn-dl-csv').addEventListener('click', function () {
       if (!state.synResult) return;
       var stem = CodeGen.stemFilename(state.sourceName || 'dataset');
@@ -684,22 +714,8 @@
       downloadBlob('README_SYNTHETIC_DATA.md', ReportGen.buildReadmeMd(state.evalResult, state.synResult.meta), 'text/markdown;charset=utf-8');
     });
     el('btn-dl-r-script').addEventListener('click', function () {
-      var fname = state.sourceName || 'dataset.csv';
-      var detectedFmt = CodeGen.detectFormatFromFilename(fname) || (state.origData && state.origData.format) || 'csv';
-      var rMethod = el('synth-method').value === 'copula' ? 'parametric' : el('synth-method').value;
-      var rCode = CodeGen.generateRCode({
-        filename: fname,
-        format: detectedFmt,
-        method: rMethod,
-        seed: Number(el('synth-seed').value) || 2026,
-        nSyn: el('synth-n').value ? Number(el('synth-n').value) : null,
-        minBucket: Number(el('synth-min-bucket').value) || 5,
-        includeDisclosure: true,
-        includeReadme: true,
-        variables: state.schema.map(function (c) { return { name: c.name, role: c.action }; })
-      });
-      var stem = CodeGen.stemFilename(fname);
-      downloadBlob('synthesize_' + stem + '.R', rCode, 'text/plain;charset=utf-8');
+      var stem = CodeGen.stemFilename(state.sourceName || 'dataset');
+      downloadBlob('synthesize_' + stem + '.R', buildActiveRScript(), 'text/plain;charset=utf-8');
     });
 
     // Local Code Generator controls
@@ -756,8 +772,8 @@
       el('citation-feedback').textContent = 'BibTeX entries copied to clipboard.';
     });
 
-    // Default to JS engine only on local file:// URLs (where CDN/worker loading is unavailable)
-    if (window.location.protocol === 'file:' && el('synth-engine')) {
+    // Default to JS engine when running offline via file:// or standalone offline bundle
+    if ((window.location.protocol === 'file:' || !WebRRunner) && el('synth-engine')) {
       el('synth-engine').value = 'js';
     }
 

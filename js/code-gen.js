@@ -97,7 +97,7 @@
     }
     if (format === 'rdata') {
       return [
-        '# Load R workspace (.RData / .rda) — adjust object name if needed',
+        '# Load R workspace (.RData / .rda); adjust object name if needed',
         'env_in <- new.env()',
         'loaded_names <- load(' + pathLit + ', envir = env_in)',
         'raw_df <- as.data.frame(env_in[[loaded_names[1]]])'
@@ -130,7 +130,7 @@
 
     var lines = [
       '# ============================================================================',
-      '# R2 Synthetic Data Generator — Local Reproducible R Script (synthpop)',
+      '# R2 Synthetic Data Generator: Local Reproducible R Script (synthpop)',
       '# Generated for: ' + filename + ' (https://www.replicationresearch.org/synth/)',
       '#',
       '# Method credit: Nowok, B., Raab, G. M., & Dibben, C. (2016).',
@@ -283,7 +283,7 @@
     var extraPkg = format === 'sav' ? ' pyreadstat' : (format === 'xlsx' ? ' openpyxl' : (format === 'rds' || format === 'rdata' ? ' pyreadr' : ''));
     var lines = [
       '"""',
-      'R2 Synthetic Data Generator — Python Fallback Script (Sequential CART)',
+      'R2 Synthetic Data Generator: Python Fallback Script (Sequential CART)',
       'Generated for: ' + escapeSingleQuoted(filename) + ' (https://www.replicationresearch.org/synth/)',
       '',
       'TIP: When R is available, prefer the R synthpop script (https://doi.org/10.18637/jss.v074.i11).',

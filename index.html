@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' blob: https://webr.r-wasm.org; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://webr.r-wasm.org https://repo.r-wasm.org; form-action 'none'; base-uri 'self';">
-  <title>R2 Synthetic Data Generator — Replication Research</title>
+  <title>R2 Synthetic Data Generator: Replication Research</title>
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="stylesheet" href="style.css">
   <script defer src="js/prng.js"></script>
@@ -13,6 +13,7 @@
   <script defer src="js/stats.js"></script>
   <script defer src="js/code-gen.js"></script>
   <script defer src="js/report-gen.js"></script>
+  <script defer src="js/zip.js"></script>
   <script defer src="js/examples.js"></script>
   <script defer src="js/webr-runner.js"></script>
   <script defer src="js/app.js"></script>
@@ -22,21 +23,12 @@
   <header class="r2-header">
     <img src="logo.png" alt="Replication Research (R2)" class="r2-logo">
     <div class="r2-brand">
-      <div class="r2-kicker">
-        <a href="https://www.replicationresearch.org/" target="_blank" rel="noopener">&larr; Replication Research</a>
-        <span>&middot;</span>
-        <a href="https://www.replicationresearch.org/initialcheck/" target="_blank" rel="noopener">R2 Initial Editorial Checks</a>
-        <span>&middot;</span>
-        <a href="https://github.com/replicationresearch/synth" target="_blank" rel="noopener">GitHub Repository</a>
-      </div>
       <h1>Synthetic data generator</h1>
       <p class="r2-description">
-        Create a shareable, pipeline-verifiable synthetic dataset using R&rsquo;s <code>synthpop</code> package when participant-level data cannot be released publicly (consent restrictions, ethics, sensitive or clinical records). Either run real R <code>synthpop::syn()</code> directly inside your browser via WebR without uploading any data, or generate a ready-to-run local R script without opening your data file at all.
+        Create a shareable, pipeline-verifiable synthetic dataset using R&rsquo;s <code>synthpop</code> package when participant-level data cannot be released publicly (consent restrictions, ethics, sensitive or clinical records). Either run real R <code>synthpop::syn()</code> directly inside your browser via WebR, or generate a ready-to-run local R script without opening your data file at all. Everything runs locally on your computer and no data are uploaded or stored online.
       </p>
-      <div class="privacy-bar">
-        <span class="pill pill-green">100% local in browser &middot; Zero data upload</span>
-        <span class="pill pill-accent">Real R <code>synthpop</code> via WebR (WASM)</span>
-        <span class="pill pill-gray">Offline JS fallback via <code>file:///</code></span>
+      <div class="btn-row" id="offline-download-row">
+        <a class="btn" id="btn-download-offline" href="r2-synthetic-data-generator-offline.html" download="r2-synthetic-data-generator-offline.html">Download offline version</a>
       </div>
     </div>
   </header>
@@ -59,12 +51,12 @@
         <h2>Choose your workflow</h2>
         <div class="mode-grid" role="tablist" aria-label="Synthetic data workflow">
           <button type="button" class="mode-card is-active" id="mode-btn-browser" role="tab" aria-selected="true" aria-controls="mode-panel-browser">
-            <span class="mode-card-tag">Path A &middot; Zero upload in browser</span>
+            <span class="mode-card-tag">Path A: Zero upload in browser</span>
             <span class="mode-card-title">Synthesize directly with R (<code>synthpop</code>)</span>
-            <span class="mode-card-desc">Runs real R <code>synthpop::syn()</code> locally in browser WebAssembly (or the instant JS engine offline). Reads <code>.csv</code>, <code>.tsv</code>, <code>.json</code>, plus SPSS <code>.sav</code>, Stata <code>.dta</code>, Excel <code>.xlsx</code>, and <code>.rds</code> locally, masks IDs/PII, checks disclosure risk, and exports CSV + report + R script.</span>
+            <span class="mode-card-desc">Runs real R <code>synthpop::syn()</code> locally in browser WebAssembly (or the instant JS engine offline). Reads <code>.csv</code>, <code>.tsv</code>, <code>.json</code>, plus SPSS <code>.sav</code>, Stata <code>.dta</code>, Excel <code>.xlsx</code>, and <code>.rds</code> locally, masks IDs/PII, checks disclosure risk, and exports CSV, report, README, and R script.</span>
           </button>
           <button type="button" class="mode-card" id="mode-btn-code" role="tab" aria-selected="false" aria-controls="mode-panel-code">
-            <span class="mode-card-tag">Path B &middot; No file loaded</span>
+            <span class="mode-card-tag">Path B: No file loaded</span>
             <span class="mode-card-title">Generate local R script (<code>synthpop</code>)</span>
             <span class="mode-card-desc">Prefer keeping SPSS (<code>.sav</code>), Stata (<code>.dta</code>), Excel (<code>.xlsx</code>), R (<code>.rds</code>), or governed files strictly inside RStudio / R? Enter filename, format, and optional variable names to get a clean <code>synthpop</code> script (with optional Python fallback).</span>
           </button>
@@ -79,7 +71,7 @@
 
         <div class="dropzone" id="dropzone">
           <p><strong>Drop a dataset here</strong> (<code>.csv</code>, <code>.tsv</code>, <code>.json</code>, or <code>.sav</code> / <code>.dta</code> / <code>.xlsx</code> / <code>.rds</code> via local R)</p>
-          <p class="dropzone-sub">Zero data leave your device &mdash; R runs locally inside WebAssembly (network access restricted via CSP strictly to read-only R package bundles from <code>webr.r-wasm.org</code> &amp; <code>repo.r-wasm.org</code>, with <code>form-action 'none'</code>).</p>
+          <p class="dropzone-sub">Zero data leave your device: R runs locally inside WebAssembly (network access restricted via CSP strictly to read-only R package bundles from <code>webr.r-wasm.org</code> and <code>repo.r-wasm.org</code>, with <code>form-action 'none'</code>).</p>
           <input type="file" id="file-input" class="sr-only" accept=".csv,.tsv,.txt,.json,.sav,.zsav,.por,.dta,.xlsx,.xls,.rds,.rdata,.rda">
           <div class="btn-row" style="justify-content:center; margin-top:0.8rem;">
             <button type="button" class="btn primary" id="btn-browse-file">Choose local file</button>
@@ -107,14 +99,12 @@
         </div>
 
         <div id="browser-loaded-area" hidden>
-          <div class="privacy-bar" style="margin:0.8rem 0;">
-            <span class="pill pill-accent" id="dataset-badge-name">dataset.csv</span>
-            <span class="pill pill-gray" id="dataset-badge-dims">0 rows x 0 cols</span>
-            <span class="pill pill-gray" id="dataset-badge-delim">CSV</span>
-            <span class="pill pill-green" id="dataset-badge-privacy">Privacy scan complete</span>
-          </div>
+          <p class="dataset-summary" id="dataset-summary">
+            <strong>Loaded file:</strong> <span id="dataset-badge-name">dataset.csv</span> (<span id="dataset-badge-dims">0 rows x 0 cols</span>, <span id="dataset-badge-delim">CSV</span>).
+            <strong>Privacy scan:</strong> <span id="dataset-badge-privacy">complete</span>.
+          </p>
 
-          <h3>Step 1 &mdash; Review variables &amp; privacy handling</h3>
+          <h3>Step 1: Review variables &amp; privacy handling</h3>
           <p class="note">
             Direct identifiers (e.g., <code>participant_id</code>) default to <strong>Replace with synthetic ID</strong> (<code>SYN_001</code>...), while PII and open-ended text (e.g., email addresses or notes) default to <strong>Drop</strong> so real text cannot be leaked or copied. Adjust any column below before generating.
           </p>
@@ -136,29 +126,29 @@
             </table>
           </div>
 
-          <h3>Step 2 &mdash; Configure synthesis &amp; run</h3>
+          <h3>Step 2: Configure synthesis &amp; run</h3>
           <div class="form-grid">
             <div class="field">
               <label for="synth-engine">Synthesis engine</label>
               <select id="synth-engine">
-                <option value="webr" selected>R synthpop package (WebR in browser — recommended)</option>
+                <option value="webr" selected>R synthpop package (WebR in browser: recommended)</option>
                 <option value="js">Instant built-in JS engine (offline fallback)</option>
               </select>
-              <span class="field-hint">WebR downloads R + synthpop once (~15–20 s first run), then runs locally.</span>
+              <span class="field-hint">WebR downloads R and synthpop once (~15 to 20 s first run), then runs locally.</span>
             </div>
             <div class="field">
               <label for="synth-method">Synthesis method</label>
               <select id="synth-method">
-                <option value="cart" selected>Sequential CART ("cart" — recommended)</option>
-                <option value="copula">Parametric / Copula (R "parametric" · JS copula)</option>
-                <option value="sample">Independent marginals ("sample" — zero associations)</option>
+                <option value="cart" selected>Sequential CART ("cart": recommended)</option>
+                <option value="copula">Parametric / Copula (R "parametric", JS copula)</option>
+                <option value="sample">Independent marginals ("sample": zero associations)</option>
               </select>
               <span class="field-hint">CART models conditional splits &amp; missingness sequentially.</span>
             </div>
             <div class="field">
               <label for="synth-seed">Random seed (reproducible)</label>
               <input type="number" id="synth-seed" value="2026" step="1">
-              <span class="field-hint">Same seed + inputs gives identical output.</span>
+              <span class="field-hint">Same seed and inputs give identical output.</span>
             </div>
             <div class="field">
               <label for="synth-n">Synthetic rows (N)</label>
@@ -173,7 +163,7 @@
             <div class="field">
               <label for="synth-smooth">Continuous smoothing</label>
               <select id="synth-smooth">
-                <option value="0" selected>0% &mdash; exact donor draws from CART leaves</option>
+                <option value="0" selected>0%: exact donor draws from CART leaves</option>
                 <option value="5">5% SD Gaussian jitter (privacy + continuity)</option>
                 <option value="10">10% SD Gaussian jitter (stronger smoothing)</option>
               </select>
@@ -197,13 +187,14 @@
 
           <!-- RESULTS AREA -->
           <div id="synth-results-area" hidden>
-            <h3>Step 3 &mdash; Privacy check, utility comparison &amp; downloads</h3>
+            <h3>Step 3: Privacy check, utility comparison &amp; downloads</h3>
 
             <div class="callout green" id="disclosure-callout"></div>
             <div class="metric-grid" id="metric-grid-wrap"></div>
 
             <div class="btn-row">
-              <button type="button" class="btn primary" id="btn-dl-csv">Download synthetic CSV</button>
+              <button type="button" class="btn primary" id="btn-dl-all">Download all (.zip)</button>
+              <button type="button" class="btn" id="btn-dl-csv">Download synthetic CSV</button>
               <button type="button" class="btn" id="btn-dl-report">Download verification report (HTML)</button>
               <button type="button" class="btn ghost" id="btn-dl-readme">Download README_SYNTHETIC_DATA.md</button>
               <button type="button" class="btn ghost" id="btn-dl-r-script">Download reproducible R script (.R)</button>
@@ -256,9 +247,9 @@
       <!-- PATH B: LOCAL R SCRIPT GENERATOR (SYNTHPOP)                     -->
       <!-- =============================================================== -->
       <section id="mode-panel-code" class="mode-panel" aria-labelledby="mode-btn-code" hidden>
-        <h2 id="code-gen">2. Generate local R synthesis script (<code>synthpop</code> &mdash; no data opened)</h2>
+        <h2 id="code-gen">2. Generate local R synthesis script (<code>synthpop</code>, no data opened)</h2>
         <p class="note">
-          Prefer keeping SPSS (<code>.sav</code>), Stata (<code>.dta</code>), Excel (<code>.xlsx</code>), R (<code>.rds</code>), or sensitive research files completely outside the browser? Fill in just your filename, format, and optional variable names to get a clean, reproducible R script using <code>synthpop</code> (with an optional Python fallback).
+          Prefer keeping SPSS (<code>.sav</code>), Stata (<code>.dta</code>), Excel (<code>.xlsx</code>), R (<code>.rds</code>), or sensitive research files completely outside the browser? Fill in your filename, format, and optional variable names to get a clean, reproducible R script using <code>synthpop</code> (with an optional Python fallback).
         </p>
 
         <div class="btn-row">
@@ -321,7 +312,7 @@
         </div>
 
         <div class="field" style="margin-top:0.5rem;">
-          <label for="cg-vars-text">Variable names (optional &mdash; paste comma-, tab-, semicolon-, or newline-separated headers)</label>
+          <label for="cg-vars-text">Variable names (optional: paste comma-, tab-, semicolon-, or newline-separated headers)</label>
           <textarea id="cg-vars-text" class="mono" placeholder="Leave blank to synthesize all non-identifier columns automatically, or paste headers e.g.: participant_id, email, condition, age, q1, q2, score, notes"></textarea>
           <span class="field-hint">Tip: You can copy a row of column headers directly out of Excel or SPSS Variable View and paste it here.</span>
         </div>
@@ -339,7 +330,7 @@
         </div>
 
         <div class="tab-bar">
-          <button type="button" class="tab-btn is-active" id="lang-btn-r">R script (<code>synthpop</code> &mdash; recommended)</button>
+          <button type="button" class="tab-btn is-active" id="lang-btn-r">R script (<code>synthpop</code>: recommended)</button>
           <button type="button" class="tab-btn" id="lang-btn-py">Python fallback (if R is unavailable)</button>
         </div>
 
@@ -372,7 +363,7 @@
             <tbody>
               <tr>
                 <td><strong>You have raw data locally</strong> (consent/GDPR blocks public release)</td>
-                <td><strong>R <code>synthpop</code> / Path B</strong> or <strong>Path A Sequential CART</strong> (or Gaussian Copula)</td>
+                <td><strong>R <code>synthpop</code> (Path A or Path B)</strong> (or Gaussian Copula offline)</td>
                 <td>Distributions, missingness patterns, bounds, multivariable correlations, regression &amp; test pipelines</td>
                 <td>Specific inferential <em>p</em>-values shift slightly due to sampling; still verify privacy risk (replicated uniques)</td>
               </tr>
@@ -385,7 +376,7 @@
               <tr>
                 <td><strong>Zero raw data exist even locally</strong> (historical/lost data, only paper summary stats)</td>
                 <td><a href="https://doi.org/10.7287/peerj.preprints.26968v1" target="_blank" rel="noopener"><code>SPRITE</code></a>, <code>CORVIDS</code>, or <a href="https://doi.org/10.5281/zenodo.2669586" target="_blank" rel="noopener"><code>faux</code></a></td>
-                <td>Specified means, SDs, item bounds, or target covariance matrices (like R2 initial-check synthetic reconstructions)</td>
+                <td>Specified means, SDs, item bounds, or target covariance matrices (for pipeline checks from published tables)</td>
                 <td>Underdetermined when summary stats omit higher-order structure; requires custom optimization if non-parametric</td>
               </tr>
             </tbody>
@@ -422,8 +413,10 @@
             <div class="credit-title"><code>synthpop</code> &amp; <code>webR</code> (in-browser R + <code>replicated.uniques()</code>)</div>
             <div class="credit-meta">
               Nowok, B., Raab, G. M., &amp; Dibben, C. (2016). <em>synthpop</em>: Bespoke creation of synthetic data in R. <em>Journal of Statistical Software</em>, 74(11), 1&ndash;26.
-              <a href="https://doi.org/10.18637/jss.v074.i11" target="_blank" rel="noopener">https://doi.org/10.18637/jss.v074.i11</a><br>
-              &bull; In-browser R WebAssembly runtime: <a href="https://docs.r-wasm.org/webr/" target="_blank" rel="noopener"><code>webR</code></a> (Stagg, Henry, &amp; Posit Software, <a href="https://github.com/r-wasm/webr" target="_blank" rel="noopener">GitHub</a>).
+              <a href="https://doi.org/10.18637/jss.v074.i11" target="_blank" rel="noopener">https://doi.org/10.18637/jss.v074.i11</a>
+              <ul>
+                <li>In-browser R WebAssembly runtime: <a href="https://docs.r-wasm.org/webr/" target="_blank" rel="noopener"><code>webR</code></a> (Stagg, Henry, &amp; Posit Software, <a href="https://github.com/r-wasm/webr" target="_blank" rel="noopener">GitHub</a>).</li>
+              </ul>
             </div>
           </li>
           <li>
@@ -442,17 +435,13 @@
           <li>
             <div class="credit-title">Complementary open-source tools (metadata, Python, summary reconstruction)</div>
             <div class="credit-meta">
-              &bull; <a href="https://github.com/sodascience/metasyn" target="_blank" rel="noopener"><code>metasyn</code></a> (van Kesteren &amp; De Bruin, ODISSEI SoDa Team) &mdash; transparent metadata-driven synthesis in Python.<br>
-              &bull; <a href="https://doi.org/10.1109/DSAA.2016.49" target="_blank" rel="noopener">Synthetic Data Vault (<code>SDV</code>)</a> (Patki, Wedge, &amp; Veeramachaneni, 2016) &mdash; copula &amp; deep generative models in Python.<br>
-              &bull; <a href="https://doi.org/10.5281/zenodo.2669586" target="_blank" rel="noopener"><code>faux</code></a> (DeBruine) &mdash; factorial design simulation in R.<br>
-              &bull; <a href="https://doi.org/10.7287/peerj.preprints.26968v1" target="_blank" rel="noopener"><code>SPRITE</code></a> (Heathers, Anaya, van der Zee, &amp; Brown, 2018) &amp; <code>CORVIDS</code> (Wilner &amp; Wood) &mdash; summary-statistic dataset reconstruction when raw data are absent.<br>
-              &bull; Underlying data-reader &amp; ML ecosystems referenced in Path B scripts: <code>haven</code>, <code>readxl</code>, <code>pandas</code>, <code>scikit-learn</code> (Pedregosa et al., 2011), and <code>pyreadstat</code>.
-            </div>
-          </li>
-          <li>
-            <div class="credit-title">Replication Research (R2) &amp; Initial Editorial Check workflow</div>
-            <div class="credit-meta">
-              Designed in the <a href="https://www.replicationresearch.org/" target="_blank" rel="noopener">Replication Research (R2)</a> / <a href="https://www.replicationresearch.org/initialcheck/" target="_blank" rel="noopener">Initial Editorial Checks</a> house style (M&uuml;ller, M., R&ouml;seler, L., &amp; Wallrich, L., 2026, Initial Editorial Assessment Form v1.01, <a href="https://doi.org/10.5281/zenodo.18229852" target="_blank" rel="noopener">https://doi.org/10.5281/zenodo.18229852</a>).
+              <ul>
+                <li><a href="https://github.com/sodascience/metasyn" target="_blank" rel="noopener"><code>metasyn</code></a> (van Kesteren &amp; De Bruin, ODISSEI SoDa Team): transparent metadata-driven synthesis in Python.</li>
+                <li><a href="https://doi.org/10.1109/DSAA.2016.49" target="_blank" rel="noopener">Synthetic Data Vault (<code>SDV</code>)</a> (Patki, Wedge, &amp; Veeramachaneni, 2016): copula &amp; deep generative models in Python.</li>
+                <li><a href="https://doi.org/10.5281/zenodo.2669586" target="_blank" rel="noopener"><code>faux</code></a> (DeBruine): factorial design simulation in R.</li>
+                <li><a href="https://doi.org/10.7287/peerj.preprints.26968v1" target="_blank" rel="noopener"><code>SPRITE</code></a> (Heathers, Anaya, van der Zee, &amp; Brown, 2018) &amp; <code>CORVIDS</code> (Wilner &amp; Wood): summary-statistic dataset reconstruction when raw data are absent.</li>
+                <li>Underlying data-reader &amp; ML ecosystems referenced in generated scripts: <code>haven</code>, <code>readxl</code>, <code>pandas</code>, <code>scikit-learn</code> (Pedregosa et al., 2011), and <code>pyreadstat</code>.</li>
+              </ul>
             </div>
           </li>
         </ul>
@@ -461,7 +450,9 @@
   </div>
 
   <footer class="r2-footer">
-    Replication Research (R2) &middot; Open-source under CC BY 4.0 (<a href="LICENSE" target="_blank">LICENSE</a>) &middot; <a href="https://github.com/replicationresearch/synth" target="_blank" rel="noopener">Source on GitHub</a>
+    <a href="https://www.replicationresearch.org/" target="_blank" rel="noopener">Replication Research (R2)</a> |
+    <a href="https://github.com/replicationresearch/synth" target="_blank" rel="noopener">GitHub Repository</a> |
+    Open-source under <a href="LICENSE" target="_blank">CC BY 4.0 (LICENSE)</a>
   </footer>
 
 </body>

@@ -138,47 +138,18 @@ code {
   color: var(--ink-soft);
 }
 
-.privacy-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem 0.8rem;
-  align-items: center;
-  margin-top: 0.25rem;
-}
-
-.pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.22rem 0.65rem;
-  border-radius: 1rem;
-  font-size: 0.8rem;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.pill-green {
-  background: var(--green-soft);
-  color: var(--green);
-  border: 1px solid #b5dec6;
-}
-
-.pill-accent {
-  background: var(--accent-soft);
-  color: var(--accent-dark);
+.dataset-summary {
+  background: var(--bg-alt);
   border: 1px solid var(--rule);
+  border-radius: 5px;
+  padding: 0.6rem 0.85rem;
+  margin: 0.8rem 0;
+  font-size: 0.9rem;
+  color: var(--ink-soft);
 }
 
-.pill-amber {
-  background: var(--amber-soft);
-  color: var(--amber);
-  border: 1px solid #ebd29b;
-}
-
-.pill-gray {
-  background: var(--gray-soft);
-  color: var(--gray);
-  border: 1px solid #d5dbe0;
+.dataset-summary strong {
+  color: var(--ink);
 }
 
 /* Status & Signal badges */

@@ -11,7 +11,7 @@
   }
 
   function formatNum(v, dp) {
-    if (v === null || v === undefined || Number.isNaN(v)) return '—';
+    if (v === null || v === undefined || Number.isNaN(v)) return 'N/A';
     return Number(v).toFixed(dp === undefined ? 2 : dp);
   }
 
@@ -50,7 +50,7 @@
   function methodLabel(metaOrMethod) {
     var m = typeof metaOrMethod === 'string' ? metaOrMethod : (metaOrMethod && metaOrMethod.method);
     var eng = (metaOrMethod && typeof metaOrMethod === 'object' && metaOrMethod.engine === 'webr-synthpop')
-      ? 'R synthpop via WebR — '
+      ? 'R synthpop via WebR: '
       : '';
     if (m === 'cart') return eng + 'Sequential CART (synthpop classification & regression trees)';
     if (m === 'copula' || m === 'parametric') return eng + (eng ? 'Parametric (synthpop default models)' : 'Gaussian Copula (rank-correlation preserving)');
@@ -80,8 +80,8 @@
         synStr = 'M = ' + formatNum(u.syn.mean) + ', SD = ' + formatNum(u.syn.sd) +
           ' [' + formatNum(u.syn.min) + '..' + formatNum(u.syn.max) + '], Miss ' + formatNum(u.syn.missPct, 1) + '%';
       } else {
-        origStr = topLevelsSummary(u.orig) + ' · Miss ' + formatNum(u.orig.missPct, 1) + '%';
-        synStr = topLevelsSummary(u.syn) + ' · Miss ' + formatNum(u.syn.missPct, 1) + '%';
+        origStr = topLevelsSummary(u.orig) + ', Missing ' + formatNum(u.orig.missPct, 1) + '%';
+        synStr = topLevelsSummary(u.syn) + ', Missing ' + formatNum(u.syn.missPct, 1) + '%';
       }
       return '<tr><td>' + escHtml(u.name) + '</td><td>' + escHtml(u.varType) + '</td>' +
         '<td>' + escHtml(origStr) + '</td><td>' + escHtml(synStr) + '</td>' +
@@ -105,7 +105,7 @@
     return '<!doctype html>\n' +
       '<html lang="en"><head><meta charset="utf-8">\n' +
       '<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
-      '<title>Synthetic Data Verification Report — ' + escHtml(meta.sourceName || 'dataset') + '</title>\n' +
+      '<title>Synthetic Data Verification Report: ' + escHtml(meta.sourceName || 'dataset') + '</title>\n' +
       '<style>\n' +
       ':root{--accent:#e83e8c;--accent-dark:#ad1c63;--accent-soft:#fcebf3;--ink:#1c2733;--ink-soft:#4a5866;--rule:#f2c6dc;--bg:#fff;--bg-alt:#f6f8fa;--green:#1b7f4b;--green-soft:#e5f4ea;--amber:#a86a00;--amber-soft:#fdf3e0;--red:#b3352b;--red-soft:#fbe9e7;--gray:#5b6570;}\n' +
       '*{box-sizing:border-box}body{font-family:"Carlito","Calibri","Segoe UI",Arial,sans-serif;max-width:980px;margin:0 auto;padding:1.25rem 1rem 3rem;color:var(--ink);line-height:1.55;background:var(--bg);}\n' +
@@ -117,14 +117,14 @@
       '.status{display:inline-block;padding:.12rem .5rem;border-radius:.3rem;font-size:.76rem;font-weight:700;color:#fff}\n' +
       '.status-green{background:var(--green)}.status-amber{background:var(--amber)}.status-red{background:var(--red)}.status-gray{background:var(--gray)}\n' +
       '</style></head><body>\n' +
-      '<h1>Synthetic dataset — generation &amp; verification report</h1>\n' +
-      '<div class="banner"><strong>THIS IS A SYNTHETIC DATASET — CONTAINS NO REAL PARTICIPANT DATA.</strong><br>' +
+      '<h1>Synthetic dataset: generation &amp; verification report</h1>\n' +
+      '<div class="banner"><strong>THIS IS A SYNTHETIC DATASET THAT CONTAINS NO REAL PARTICIPANT DATA.</strong><br>' +
       'Intended solely for verification of statistical analysis scripts and reproducibility pipelines. Do not pool synthetic records as real participant observations in empirical syntheses or meta-analyses. This report contains only aggregate statistics and zero individual records.</div>\n' +
       '<div class="meta">' +
-      '<strong>Source dataset label:</strong> ' + escHtml(meta.sourceName || 'dataset') + ' &nbsp;·&nbsp; ' +
+      '<strong>Source dataset label:</strong> ' + escHtml(meta.sourceName || 'dataset') + '; ' +
       '<strong>Generated:</strong> ' + escHtml(timestamp) + '<br>' +
-      '<strong>Method:</strong> ' + escHtml(methodLabel(meta)) + ' &nbsp;·&nbsp; ' +
-      '<strong>Seed:</strong> <code>' + escHtml(meta.seed) + '</code> &nbsp;·&nbsp; ' +
+      '<strong>Method:</strong> ' + escHtml(methodLabel(meta)) + '; ' +
+      '<strong>Seed:</strong> <code>' + escHtml(meta.seed) + '</code>; ' +
       '<strong>Rows:</strong> ' + escHtml(meta.nSyn) + ' synthetic (from ' + escHtml(meta.nOrig) + ' original)<br>' +
       '<strong>Dropped columns (excluded before synthesis):</strong> ' + escHtml(meta.droppedCols.length ? meta.droppedCols.join(', ') : 'None') + '<br>' +
       '<strong>Anonymized ID columns:</strong> ' + escHtml(meta.synIdCols.length ? meta.synIdCols.join(', ') : 'None') +
@@ -154,7 +154,7 @@
     var disc = evalResult.disclosure;
     var corrs = evalResult.correlations;
     var lines = [
-      '# SYNTHETIC DATASET — CONTAINS NO REAL PARTICIPANT DATA',
+      '# SYNTHETIC DATASET: CONTAINS NO REAL PARTICIPANT DATA',
       '',
       '## Purpose & Warning',
       'This synthetic companion dataset was created solely to let peer reviewers, editors, and readers inspect data structure and run analysis scripts without accessing confidential participant records.',
@@ -198,9 +198,9 @@
     lines.push('> Participant-level data cannot be publicly shared due to [ethical / consent / legal restrictions]. To support code and computational pipeline verification, an explicitly labeled synthetic companion dataset generated locally via the R2 Synthetic Data Generator (implementing sequential CART synthesis following Nowok, Raab, & Dibben, 2016) is archived alongside the analysis scripts.');
     lines.push('');
     lines.push('## Method Credits');
-    lines.push('- Nowok, B., Raab, G. M., & Dibben, C. (2016). *synthpop*: Bespoke creation of synthetic data in R. *Journal of Statistical Software*, 74(11), 1–26. https://doi.org/10.18637/jss.v074.i11');
+    lines.push('- Nowok, B., Raab, G. M., & Dibben, C. (2016). *synthpop*: Bespoke creation of synthetic data in R. *Journal of Statistical Software*, 74(11), 1-26. https://doi.org/10.18637/jss.v074.i11');
     lines.push('- Quintana, D. S. (2020). A synthetic dataset primer for the biobehavioural sciences to promote reproducibility and hypothesis generation. *eLife*, 9, e53275. https://doi.org/10.7554/eLife.53275');
-    lines.push('- Reiter, J. P. (2005). Using CART to generate partially synthetic, public use microdata. *Journal of Official Statistics*, 21(3), 441–462.');
+    lines.push('- Reiter, J. P. (2005). Using CART to generate partially synthetic, public use microdata. *Journal of Official Statistics*, 21(3), 441-462.');
     lines.push('');
 
     return lines.join('\n');

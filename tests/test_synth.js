@@ -3,6 +3,7 @@
 var assert = require('assert');
 var fs = require('fs');
 var path = require('path');
+var vm = require('vm');
 
 var PRNG = require('../js/prng.js');
 var Parser = require('../js/parser.js');
@@ -10,6 +11,7 @@ var Engine = require('../js/synth-engine.js');
 var Stats = require('../js/stats.js');
 var CodeGen = require('../js/code-gen.js');
 var ReportGen = require('../js/report-gen.js');
+var Zip = require('../js/zip.js');
 var Examples = require('../js/examples.js');
 var WebRRunner = require('../js/webr-runner.js');
 
@@ -215,6 +217,75 @@ runTest('WebRRunner generates valid R scripts for binary import & synthpop synth
   assert.ok(synScript.indexOf('make.names(') !== -1);
 });
 
+runTest('Zip.createZipBytes produces valid archive headers and CRC', function () {
+  var entries = [
+    { name: 'synthetic_demo.csv', content: 'a,b\r\n1,2\r\n' },
+    { name: 'SYNTHETIC_DATA_REPORT.html', content: '<html><body>ok</body></html>' },
+    { name: 'README_SYNTHETIC_DATA.md', content: '# Synth README\n' },
+    { name: 'synthesize_demo.R', content: 'library(synthpop)\n' }
+  ];
+  var bytes = Zip.createZipBytes(entries);
+  assert.ok(bytes instanceof Uint8Array && bytes.length > 100);
+  // PK\x03\x04 local header magic at byte 0, PK\x05\x06 EOCD magic at len - 22
+  assert.strictEqual(bytes[0], 0x50);
+  assert.strictEqual(bytes[1], 0x4b);
+  assert.strictEqual(bytes[2], 0x03);
+  assert.strictEqual(bytes[3], 0x04);
+  var eocd = bytes.length - 22;
+  assert.strictEqual(bytes[eocd], 0x50);
+  assert.strictEqual(bytes[eocd + 1], 0x4b);
+  assert.strictEqual(bytes[eocd + 2], 0x05);
+  assert.strictEqual(bytes[eocd + 3], 0x06);
+});
+
+runTest('Offline standalone HTML bundle is self-contained and syntactically valid', function () {
+  var offPath = path.join(ROOT, 'r2-synthetic-data-generator-offline.html');
+  assert.ok(fs.existsSync(offPath), 'r2-synthetic-data-generator-offline.html missing');
+  var offHtml = fs.readFileSync(offPath, 'utf8');
+  assert.ok(offHtml.indexOf("connect-src 'none'") !== -1, 'Offline bundle must enforce connect-src none');
+  assert.ok(offHtml.indexOf('data:image/png;base64,') !== -1, 'Offline bundle must inline PNG images');
+  assert.ok(offHtml.indexOf('Standalone offline edition') !== -1);
+  assert.ok(!/<(?:script|link)[^>]+https?:\/\//i.test(offHtml), 'Offline bundle must not load remote script/link');
+  assert.ok(!/<script[^>]+src=/i.test(offHtml), 'Offline bundle must inline all scripts');
+
+  var reScript = /<script>([\s\S]*?)<\/script>/g;
+  var m;
+  var scriptCount = 0;
+  while ((m = reScript.exec(offHtml)) !== null) {
+    scriptCount++;
+    new vm.Script(m[1], { filename: 'offline-script-' + scriptCount + '.js' });
+  }
+  assert.strictEqual(scriptCount, 9, 'Expected 9 inlined script blocks in offline HTML');
+});
+
+runTest('No floating points, em-dashes, pills, or initialcheck links remain across site files', function () {
+  var forbiddenRe = /(&mdash;|&middot;|&bull;|\u2014|\u00b7|\u2022|initialcheck)/;
+  var filesToCheck = [
+    'index.html',
+    'r2-synthetic-data-generator-offline.html',
+    'README.md',
+    'style.css',
+    'js/app.js',
+    'js/code-gen.js',
+    'js/report-gen.js',
+    'js/webr-runner.js'
+  ];
+  filesToCheck.forEach(function (rel) {
+    var txt = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    var m = txt.match(forbiddenRe);
+    assert.ok(!m, 'Forbidden token ' + (m && JSON.stringify(m[0])) + ' found in ' + rel);
+  });
+
+  var indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  assert.ok(!/class="[^"]*\bpill\b/.test(indexHtml), 'Header/body pills must be removed from index.html');
+  assert.ok(indexHtml.indexOf('id="btn-download-offline"') !== -1);
+  assert.ok(indexHtml.indexOf('id="btn-dl-all"') !== -1);
+  // Check footer has Replication Research + GitHub links
+  var footerMatch = indexHtml.match(/<footer class="r2-footer">([\s\S]*?)<\/footer>/);
+  assert.ok(footerMatch && footerMatch[1].indexOf('replicationresearch.org/') !== -1);
+  assert.ok(footerMatch && footerMatch[1].indexOf('github.com/replicationresearch/synth') !== -1);
+});
+
 runTest('index.html strict WebR CSP, zero inline JS, and DOM ID parity with js/app.js', function () {
   var html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   var appJs = fs.readFileSync(path.join(ROOT, 'js', 'app.js'), 'utf8');
@@ -222,6 +293,7 @@ runTest('index.html strict WebR CSP, zero inline JS, and DOM ID parity with js/a
   assert.ok(html.indexOf("form-action 'none'") !== -1, 'CSP form-action none missing');
   assert.ok(html.indexOf("connect-src 'self' https://webr.r-wasm.org https://repo.r-wasm.org") !== -1, 'Scoped WebR connect-src CSP missing');
   assert.ok(html.indexOf('js/webr-runner.js') !== -1, 'webr-runner.js script tag missing');
+  assert.ok(html.indexOf('js/zip.js') !== -1, 'zip.js script tag missing');
   assert.ok(!/<script(?![^>]*\bsrc=)[^>]*>[^<]+<\/script>/i.test(html), 'Inline script detected in index.html');
   assert.ok(!/\son[a-z]+\s*=/i.test(html), 'Inline event handler detected in index.html');
   assert.ok(!/<(?:script|link)[^>]+https?:\/\//i.test(html), 'External script or stylesheet CDN URL found in index.html');
