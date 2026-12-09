@@ -103,7 +103,7 @@
       '<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
       '<title>Synthetic Data Verification Report — ' + escHtml(meta.sourceName || 'dataset') + '</title>\n' +
       '<style>\n' +
-      ':root{--accent:#009dd0;--accent-dark:#00769c;--accent-soft:#e6f5fa;--ink:#1c2733;--ink-soft:#4a5866;--rule:#cfe8f2;--bg:#fff;--bg-alt:#f6f8fa;--green:#1b7f4b;--green-soft:#e5f4ea;--amber:#a86a00;--amber-soft:#fdf3e0;--red:#b3352b;--red-soft:#fbe9e7;--gray:#5b6570;}\n' +
+      ':root{--accent:#e83e8c;--accent-dark:#ad1c63;--accent-soft:#fcebf3;--ink:#1c2733;--ink-soft:#4a5866;--rule:#f2c6dc;--bg:#fff;--bg-alt:#f6f8fa;--green:#1b7f4b;--green-soft:#e5f4ea;--amber:#a86a00;--amber-soft:#fdf3e0;--red:#b3352b;--red-soft:#fbe9e7;--gray:#5b6570;}\n' +
       '*{box-sizing:border-box}body{font-family:"Carlito","Calibri","Segoe UI",Arial,sans-serif;max-width:980px;margin:0 auto;padding:1.25rem 1rem 3rem;color:var(--ink);line-height:1.55;background:var(--bg);}\n' +
       'h1{font-size:1.55rem;margin:.2rem 0 .4rem}h2{font-size:1.2rem;border-bottom:2px solid var(--accent);padding-bottom:.3rem;margin:2rem 0 .7rem}\n' +
       '.banner{background:var(--amber-soft);border:1px solid #ebd29b;border-left:4px solid var(--amber);padding:.85rem 1rem;border-radius:5px;margin:1rem 0}\n' +

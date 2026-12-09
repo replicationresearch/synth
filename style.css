@@ -1,11 +1,11 @@
 :root {
-  --accent: #009dd0;
-  --accent-dark: #00769c;
-  --accent-soft: #e6f5fa;
+  --accent: #e83e8c;
+  --accent-dark: #ad1c63;
+  --accent-soft: #fcebf3;
   --ink: #1c2733;
   --ink-soft: #4a5866;
   --muted: #75828f;
-  --rule: #cfe8f2;
+  --rule: #f2c6dc;
   --bg: #ffffff;
   --bg-alt: #f6f8fa;
   --green: #1b7f4b;
@@ -293,7 +293,7 @@ code {
 
 .mode-card:hover {
   border-color: var(--accent);
-  background: #f4fbfe;
+  background: #fdf4f9;
 }
 
 .mode-card.is-active {
@@ -474,7 +474,7 @@ textarea {
   font-size: 0.92rem;
   color: var(--ink);
   background: #ffffff;
-  border: 1px solid #b8d8e6;
+  border: 1px solid #e5b8cf;
   border-radius: 4px;
   padding: 0.45rem 0.6rem;
   width: 100%;
@@ -522,7 +522,7 @@ textarea.mono {
 .dropzone {
   border: 2px dashed var(--accent);
   border-radius: 6px;
-  background: #f8fcfe;
+  background: #fef9fc;
   padding: 1.4rem 1.2rem;
   text-align: center;
   transition: background 0.15s ease, border-color 0.15s ease;
