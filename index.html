@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'self';">
+  <title>R2 Synthetic Data Generator — Replication Research</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="js/prng.js"></script>
+  <script defer src="js/parser.js"></script>
+  <script defer src="js/synth-engine.js"></script>
+  <script defer src="js/stats.js"></script>
+  <script defer src="js/code-gen.js"></script>
+  <script defer src="js/report-gen.js"></script>
+  <script defer src="js/examples.js"></script>
+  <script defer src="js/app.js"></script>
+</head>
+<body>
+
+  <header class="r2-header">
+    <img src="logo.png" alt="Replication Research (R2)" class="r2-logo">
+    <div class="r2-brand">
+      <div class="r2-kicker">
+        <a href="https://www.replicationresearch.org/" target="_blank" rel="noopener">&larr; Replication Research</a>
+        <span>&middot;</span>
+        <a href="https://www.replicationresearch.org/initialcheck/" target="_blank" rel="noopener">R2 Initial Editorial Checks</a>
+        <span>&middot;</span>
+        <a href="https://github.com/replicationresearch/synth" target="_blank" rel="noopener">GitHub Repository</a>
+      </div>
+      <h1>Synthetic data generator</h1>
+      <p class="r2-description">
+        Create a shareable, pipeline-verifiable synthetic dataset when participant-level data cannot be released publicly (consent restrictions, ethics, sensitive or clinical records). Either synthesize CSV/TSV/JSON data directly in your browser without uploading a single byte, or generate ready-to-run local R (<code>synthpop</code>) and Python scripts from your dataset metadata without opening your data file at all.
+      </p>
+      <div class="privacy-bar">
+        <span class="pill pill-green">100% local &middot; Zero network upload</span>
+        <span class="pill pill-accent">Enforced CSP: <code>connect-src 'none'</code></span>
+        <span class="pill pill-gray">Works offline via <code>file:///</code></span>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <nav class="toc" aria-label="Contents">
+      <h4>Contents</h4>
+      <ul>
+        <li><a href="#choose-mode">Workflow</a></li>
+        <li><a href="#browser-synth" id="toc-browser">1. Browser synthesizer</a></li>
+        <li><a href="#code-gen" id="toc-code">2. Local R / Python script</a></li>
+        <li><a href="#guidance">When to use what</a></li>
+        <li><a href="#responsible-use" class="toc-sub">Responsible use</a></li>
+        <li><a href="#credits">Credits &amp; citations</a></li>
+      </ul>
+    </nav>
+
+    <main class="content">
+      <section id="choose-mode">
+        <h2>Choose your workflow</h2>
+        <div class="mode-grid" role="tablist" aria-label="Synthetic data workflow">
+          <button type="button" class="mode-card is-active" id="mode-btn-browser" role="tab" aria-selected="true" aria-controls="mode-panel-browser">
+            <span class="mode-card-tag">Path A &middot; Zero upload in browser</span>
+            <span class="mode-card-title">Synthesize CSV / TSV / JSON directly</span>
+            <span class="mode-card-desc">Runs entirely inside local browser memory (blocked from network requests via CSP). Auto-detects IDs and free text, runs sequential CART or Gaussian Copula synthesis, checks disclosure risk, and exports CSV + report + README.</span>
+          </button>
+          <button type="button" class="mode-card" id="mode-btn-code" role="tab" aria-selected="false" aria-controls="mode-panel-code">
+            <span class="mode-card-tag">Path B &middot; No file loaded</span>
+            <span class="mode-card-title">Generate local R / Python script</span>
+            <span class="mode-card-desc">Ideal for SPSS (<code>.sav</code>), Stata (<code>.dta</code>), Excel (<code>.xlsx</code>), R (<code>.rds</code>), or governed files that cannot leave your statistical environment. Enter filename, format, and optional variable names to get ready-to-run code.</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- =============================================================== -->
+      <!-- PATH A: CLIENT-SIDE BROWSER SYNTHESIZER                         -->
+      <!-- =============================================================== -->
+      <section id="mode-panel-browser" class="mode-panel" aria-labelledby="mode-btn-browser">
+        <h2 id="browser-synth">1. Synthesize directly in your browser (zero upload)</h2>
+
+        <div class="dropzone" id="dropzone">
+          <p><strong>Drop a tabular dataset here</strong> (<code>.csv</code> comma or semicolon, <code>.tsv</code>, or <code>.json</code>)</p>
+          <p class="dropzone-sub">Nothing leaves your device &mdash; this page enforces <code>connect-src 'none'</code> in its Content Security Policy, so browser-level uploads are technically blocked.</p>
+          <input type="file" id="file-input" class="sr-only" accept=".csv,.tsv,.txt,.json,.sav,.dta,.xlsx,.xls,.rds,.rdata,.rda">
+          <div class="btn-row" style="justify-content:center; margin-top:0.8rem;">
+            <button type="button" class="btn primary" id="btn-browse-file">Choose local file</button>
+            <button type="button" class="btn" id="btn-load-example">Try example study dataset (60 rows)</button>
+            <button type="button" class="btn ghost" id="btn-clear-data" hidden>Clear from browser memory</button>
+          </div>
+        </div>
+
+        <div class="callout amber" id="binary-bridge-banner" hidden>
+          <div id="binary-bridge-msg"></div>
+          <div class="btn-row" style="margin-bottom:0;">
+            <button type="button" class="btn primary small" id="btn-switch-to-codegen">Open pre-filled R / Python script</button>
+          </div>
+        </div>
+
+        <div class="callout red" id="parse-error-banner" hidden>
+          <span id="parse-error-msg"></span>
+        </div>
+
+        <div id="browser-loaded-area" hidden>
+          <div class="privacy-bar" style="margin:0.8rem 0;">
+            <span class="pill pill-accent" id="dataset-badge-name">dataset.csv</span>
+            <span class="pill pill-gray" id="dataset-badge-dims">0 rows x 0 cols</span>
+            <span class="pill pill-gray" id="dataset-badge-delim">CSV</span>
+            <span class="pill pill-green" id="dataset-badge-privacy">Privacy scan complete</span>
+          </div>
+
+          <h3>Step 1 &mdash; Review variables &amp; privacy handling</h3>
+          <p class="note">
+            Direct identifiers (e.g., <code>participant_id</code>) default to <strong>Replace with synthetic ID</strong> (<code>SYN_001</code>...), while PII and open-ended text (e.g., email addresses or notes) default to <strong>Drop</strong> so real text cannot be leaked or copied. Adjust any column below before generating.
+          </p>
+          <div class="btn-row">
+            <button type="button" class="btn ghost small" id="btn-auto-detect-roles">Reset to auto-detected roles &amp; types</button>
+          </div>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Variable</th>
+                  <th>Action</th>
+                  <th>Variable type</th>
+                  <th class="num">Missing</th>
+                  <th>Observed range / levels</th>
+                </tr>
+              </thead>
+              <tbody id="schema-tbody"></tbody>
+            </table>
+          </div>
+
+          <h3>Step 2 &mdash; Configure synthesis &amp; run</h3>
+          <div class="form-grid">
+            <div class="field">
+              <label for="synth-method">Synthesis method</label>
+              <select id="synth-method">
+                <option value="cart" selected>Sequential CART (synthpop-style, recommended)</option>
+                <option value="copula">Gaussian Copula (rank-correlation preserving)</option>
+                <option value="sample">Independent Marginals (no cross-column links)</option>
+              </select>
+              <span class="field-hint">CART models conditional splits &amp; missingness sequentially.</span>
+            </div>
+            <div class="field">
+              <label for="synth-seed">Random seed (reproducible)</label>
+              <input type="number" id="synth-seed" value="2026" step="1">
+              <span class="field-hint">Same seed + inputs gives identical output.</span>
+            </div>
+            <div class="field">
+              <label for="synth-n">Synthetic rows (N)</label>
+              <input type="number" id="synth-n" value="60" min="1" max="50000" step="1">
+              <span class="field-hint">Defaults to original sample size.</span>
+            </div>
+            <div class="field">
+              <label for="synth-min-bucket">CART min leaf size</label>
+              <input type="number" id="synth-min-bucket" value="5" min="2" max="50" step="1">
+              <span class="field-hint">Larger values reduce overfitting &amp; unique matches.</span>
+            </div>
+            <div class="field">
+              <label for="synth-smooth">Continuous smoothing</label>
+              <select id="synth-smooth">
+                <option value="0" selected>0% &mdash; exact donor draws from CART leaves</option>
+                <option value="5">5% SD Gaussian jitter (privacy + continuity)</option>
+                <option value="10">10% SD Gaussian jitter (stronger smoothing)</option>
+              </select>
+              <span class="field-hint">Applied only to continuous numeric variables.</span>
+            </div>
+            <div class="field">
+              <label for="synth-clamp">Bounds safety</label>
+              <div class="check-row" style="margin:0.4rem 0 0;">
+                <label class="check-label">
+                  <input type="checkbox" id="synth-clamp" checked>
+                  <span>Clamp numeric outputs to observed [min, max]</span>
+                </label>
+              </div>
+              <span class="field-hint">Keeps Likert scales and physical bounds valid.</span>
+            </div>
+          </div>
+
+          <div class="btn-row">
+            <button type="button" class="btn primary" id="btn-run-synth">Generate synthetic dataset</button>
+          </div>
+
+          <!-- RESULTS AREA -->
+          <div id="synth-results-area" hidden>
+            <h3>Step 3 &mdash; Privacy check, utility comparison &amp; downloads</h3>
+
+            <div class="callout green" id="disclosure-callout"></div>
+            <div class="metric-grid" id="metric-grid-wrap"></div>
+
+            <div class="btn-row">
+              <button type="button" class="btn primary" id="btn-dl-csv">Download synthetic CSV</button>
+              <button type="button" class="btn" id="btn-dl-report">Download verification report (HTML)</button>
+              <button type="button" class="btn ghost" id="btn-dl-readme">Download README_SYNTHETIC_DATA.md</button>
+            </div>
+
+            <h3>Univariate distribution fidelity</h3>
+            <div class="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Variable</th>
+                    <th>Type</th>
+                    <th>Original summary</th>
+                    <th>Synthetic summary</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="uni-tbody"></tbody>
+              </table>
+            </div>
+
+            <h3>Pairwise correlation preservation</h3>
+            <p class="note" id="corr-summary-text"></p>
+            <div class="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Variable pair</th>
+                    <th class="num">Original r</th>
+                    <th class="num">Synthetic r</th>
+                    <th class="num">|&Delta;r|</th>
+                  </tr>
+                </thead>
+                <tbody id="corr-tbody"></tbody>
+              </table>
+            </div>
+
+            <h3>Preview of generated synthetic rows (first 10 rows)</h3>
+            <div class="table-scroll">
+              <table>
+                <thead id="preview-thead"></thead>
+                <tbody id="preview-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =============================================================== -->
+      <!-- PATH B: LOCAL SCRIPT GENERATOR (R / PYTHON)                     -->
+      <!-- =============================================================== -->
+      <section id="mode-panel-code" class="mode-panel" aria-labelledby="mode-btn-code" hidden>
+        <h2 id="code-gen">2. Generate local R / Python synthesis code (no data opened)</h2>
+        <p class="note">
+          Prefer keeping SPSS (<code>.sav</code>), Stata (<code>.dta</code>), Excel (<code>.xlsx</code>), or sensitive research files completely outside the browser? Fill in just your filename, format, and optional variable names to get a clean, reproducible script using <code>synthpop</code> (R) or sequential CART trees in Python.
+        </p>
+
+        <div class="btn-row">
+          <span class="note" style="font-weight:700;">Presets:</span>
+          <button type="button" class="btn ghost small" id="preset-spss">SPSS survey (.sav)</button>
+          <button type="button" class="btn ghost small" id="preset-csv">Behavioral CSV (.csv)</button>
+          <button type="button" class="btn ghost small" id="preset-stata">Stata panel (.dta)</button>
+          <button type="button" class="btn ghost small" id="preset-clear-vars">Clear variable list</button>
+        </div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label for="cg-filename">Dataset filename or relative path</label>
+            <input type="text" id="cg-filename" value="study_data.sav" placeholder="e.g. data/study_data.sav">
+            <span class="field-hint">Typing a file extension updates the format automatically.</span>
+          </div>
+          <div class="field">
+            <label for="cg-format">File format</label>
+            <select id="cg-format">
+              <option value="sav" selected>SPSS (.sav / .zsav / .por)</option>
+              <option value="dta">Stata (.dta)</option>
+              <option value="xlsx">Excel (.xlsx / .xls)</option>
+              <option value="csv">CSV (.csv)</option>
+              <option value="tsv">TSV (.tsv)</option>
+              <option value="rds">R object (.rds)</option>
+              <option value="rdata">R workspace (.RData / .rda)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="cg-method">Synthesis method</label>
+            <select id="cg-method">
+              <option value="cart" selected>Sequential CART trees (recommended)</option>
+              <option value="parametric">Parametric (R synthpop; Python CART)</option>
+              <option value="sample">Independent marginals (sample)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="cg-seed">Random seed</label>
+            <input type="number" id="cg-seed" value="2026" step="1">
+          </div>
+          <div class="field">
+            <label for="cg-n">Target synthetic N (blank = original N)</label>
+            <input type="number" id="cg-n" value="" min="1" max="1000000" placeholder="Same as original N">
+          </div>
+          <div class="field">
+            <label for="cg-min-bucket">Minimum leaf size (minbucket)</label>
+            <input type="number" id="cg-min-bucket" value="5" min="2" max="100" step="1">
+          </div>
+        </div>
+
+        <div class="check-row">
+          <label class="check-label">
+            <input type="checkbox" id="cg-disclosure" checked>
+            <span>Include utility &amp; replicated-uniques disclosure check</span>
+          </label>
+          <label class="check-label">
+            <input type="checkbox" id="cg-readme" checked>
+            <span>Export companion <code>README_SYNTHETIC_DATA.md</code> notice</span>
+          </label>
+        </div>
+
+        <div class="field" style="margin-top:0.5rem;">
+          <label for="cg-vars-text">Variable names (optional &mdash; paste comma-, tab-, semicolon-, or newline-separated headers)</label>
+          <textarea id="cg-vars-text" class="mono" placeholder="Leave blank to synthesize all non-identifier columns automatically, or paste headers e.g.: participant_id, email, condition, age, q1, q2, score, notes"></textarea>
+          <span class="field-hint">Tip: You can copy a row of column headers directly out of Excel or SPSS Variable View and paste it here.</span>
+        </div>
+
+        <div id="cg-vars-table-wrap" class="table-scroll" hidden>
+          <table>
+            <thead>
+              <tr>
+                <th>Variable name</th>
+                <th>Role in generated script</th>
+              </tr>
+            </thead>
+            <tbody id="cg-vars-tbody"></tbody>
+          </table>
+        </div>
+
+        <div class="tab-bar">
+          <button type="button" class="tab-btn is-active" id="lang-btn-r">R script (<code>synthpop</code> &mdash; recommended)</button>
+          <button type="button" class="tab-btn" id="lang-btn-py">Python script (<code>pandas</code> + <code>scikit-learn</code>)</button>
+        </div>
+
+        <div class="btn-row">
+          <button type="button" class="btn primary" id="btn-copy-code">Copy script</button>
+          <button type="button" class="btn" id="btn-dl-code">Download script</button>
+          <span class="note" id="cg-code-lang-label">Ready-to-run R script using synthpop</span>
+        </div>
+
+        <div class="code-wrap">
+          <pre class="code-block" id="cg-code-preview"></pre>
+        </div>
+      </section>
+
+      <!-- =============================================================== -->
+      <!-- WHEN TO USE WHAT & RESPONSIBLE USE                              -->
+      <!-- =============================================================== -->
+      <section id="guidance">
+        <h2>When to use which synthetic data approach</h2>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Situation</th>
+                <th>Recommended approach</th>
+                <th>What is preserved</th>
+                <th>What is NOT preserved / caveats</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>You have raw data locally</strong> (consent/GDPR blocks public release)</td>
+                <td><strong>R <code>synthpop</code> / Path B</strong> or <strong>Path A Sequential CART</strong> (or Gaussian Copula)</td>
+                <td>Distributions, missingness patterns, bounds, multivariable correlations, regression &amp; test pipelines</td>
+                <td>Specific inferential <em>p</em>-values shift slightly due to sampling; still verify privacy risk (replicated uniques)</td>
+              </tr>
+              <tr>
+                <td><strong>Only code syntax &amp; column schema need testing</strong></td>
+                <td><strong>Independent Marginals</strong> (Path A/B <code>sample</code>) or <a href="https://github.com/sodascience/metasyn" target="_blank" rel="noopener"><code>metasyn</code></a></td>
+                <td>Variable names, types, ranges, univariate marginals</td>
+                <td>Zero cross-variable correlations or group differences; statistical tests return null effects</td>
+              </tr>
+              <tr>
+                <td><strong>Zero raw data exist even locally</strong> (historical/lost data, only paper summary stats)</td>
+                <td><a href="https://doi.org/10.7287/peerj.preprints.26968v1" target="_blank" rel="noopener"><code>SPRITE</code></a>, <code>CORVIDS</code>, or <a href="https://doi.org/10.5281/zenodo.2669586" target="_blank" rel="noopener"><code>faux</code></a></td>
+                <td>Specified means, SDs, item bounds, or target covariance matrices (like R2 initial-check synthetic reconstructions)</td>
+                <td>Underdetermined when summary stats omit higher-order structure; requires custom optimization if non-parametric</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 id="responsible-use">Responsible use &amp; meta-analysis safeguard</h3>
+        <div class="callout amber">
+          <strong>Important caveats before publishing synthetic data:</strong>
+          <ul>
+            <li><strong>Not formal differential privacy:</strong> Sequential CART and copula synthesis substantially reduce re-identification risk when direct identifiers and verbatim text are dropped, but they do not provide formal (&epsilon;, &delta;) differential-privacy guarantees on very small subgroups or extreme outliers. Always inspect the <em>Replicated uniques</em> count and your institution's IRB/GDPR rules before posting publicly.</li>
+            <li><strong>Label unmistakably as <code>SYNTHETIC</code>:</strong> Keep the word <code>synthetic</code> in the filename and include <code>README_SYNTHETIC_DATA.md</code> so future meta-analysts and automated literature tools never mistakenly pool synthetic rows as empirical human observations.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- =============================================================== -->
+      <!-- CREDITS & REFERENCES                                            -->
+      <!-- =============================================================== -->
+      <section id="credits">
+        <h2>Credits &amp; scholarly references</h2>
+        <p>
+          This web tool stands on foundational methodology and open-source software created by the synthetic-data and metascience communities. If you share synthetic data created with this workflow or the generated scripts, please credit the underlying methods appropriately:
+        </p>
+
+        <div class="btn-row">
+          <button type="button" class="btn small" id="btn-copy-apa">Copy APA references</button>
+          <button type="button" class="btn ghost small" id="btn-copy-bibtex">Copy BibTeX</button>
+          <span class="note" id="citation-feedback"></span>
+        </div>
+
+        <ul class="credit-list">
+          <li>
+            <div class="credit-title"><code>synthpop</code> (R package &amp; sequential CART + <code>replicated.uniques()</code> paradigm)</div>
+            <div class="credit-meta">
+              Nowok, B., Raab, G. M., &amp; Dibben, C. (2016). <em>synthpop</em>: Bespoke creation of synthetic data in R. <em>Journal of Statistical Software</em>, 74(11), 1&ndash;26.
+              <a href="https://doi.org/10.18637/jss.v074.i11" target="_blank" rel="noopener">https://doi.org/10.18637/jss.v074.i11</a>
+            </div>
+          </li>
+          <li>
+            <div class="credit-title">Open-science tutorial for biobehavioral researchers</div>
+            <div class="credit-meta">
+              Quintana, D. S. (2020). A synthetic dataset primer for the biobehavioural sciences to promote reproducibility and hypothesis generation. <em>eLife</em>, 9, e53275.
+              <a href="https://doi.org/10.7554/eLife.53275" target="_blank" rel="noopener">https://doi.org/10.7554/eLife.53275</a>
+            </div>
+          </li>
+          <li>
+            <div class="credit-title">Sequential CART &amp; synthetic microdata foundations</div>
+            <div class="credit-meta">
+              Reiter, J. P. (2005). Using CART to generate partially synthetic, public use microdata. <em>Journal of Official Statistics</em>, 21(3), 441&ndash;462. Building on Rubin (1993), Little (1993), and Drechsler, J. (2011), <em>Synthetic Datasets for Statistical Disclosure Control</em> (<a href="https://doi.org/10.1007/978-1-4614-0326-5" target="_blank" rel="noopener">Springer</a>).
+            </div>
+          </li>
+          <li>
+            <div class="credit-title">Complementary open-source tools (metadata, Python, summary reconstruction)</div>
+            <div class="credit-meta">
+              &bull; <a href="https://github.com/sodascience/metasyn" target="_blank" rel="noopener"><code>metasyn</code></a> (van Kesteren &amp; De Bruin, ODISSEI SoDa Team) &mdash; transparent metadata-driven synthesis in Python.<br>
+              &bull; <a href="https://doi.org/10.1109/DSAA.2016.49" target="_blank" rel="noopener">Synthetic Data Vault (<code>SDV</code>)</a> (Patki, Wedge, &amp; Veeramachaneni, 2016) &mdash; copula &amp; deep generative models in Python.<br>
+              &bull; <a href="https://doi.org/10.5281/zenodo.2669586" target="_blank" rel="noopener"><code>faux</code></a> (DeBruine) &mdash; factorial design simulation in R.<br>
+              &bull; <a href="https://doi.org/10.7287/peerj.preprints.26968v1" target="_blank" rel="noopener"><code>SPRITE</code></a> (Heathers, Anaya, van der Zee, &amp; Brown, 2018) &amp; <code>CORVIDS</code> (Wilner &amp; Wood) &mdash; summary-statistic dataset reconstruction when raw data are absent.<br>
+              &bull; Underlying data-reader &amp; ML ecosystems referenced in Path B scripts: <code>haven</code>, <code>readxl</code>, <code>pandas</code>, <code>scikit-learn</code> (Pedregosa et al., 2011), and <code>pyreadstat</code>.
+            </div>
+          </li>
+          <li>
+            <div class="credit-title">Replication Research (R2) &amp; Initial Editorial Check workflow</div>
+            <div class="credit-meta">
+              Designed in the <a href="https://www.replicationresearch.org/" target="_blank" rel="noopener">Replication Research (R2)</a> / <a href="https://www.replicationresearch.org/initialcheck/" target="_blank" rel="noopener">Initial Editorial Checks</a> house style (M&uuml;ller, M., R&ouml;seler, L., &amp; Wallrich, L., 2026, Initial Editorial Assessment Form v1.01, <a href="https://doi.org/10.5281/zenodo.18229852" target="_blank" rel="noopener">https://doi.org/10.5281/zenodo.18229852</a>).
+            </div>
+          </li>
+        </ul>
+      </section>
+    </main>
+  </div>
+
+  <footer class="r2-footer">
+    Replication Research (R2) &middot; Open-source under CC BY 4.0 (<a href="LICENSE" target="_blank">LICENSE</a>) &middot; <a href="https://github.com/replicationresearch/synth" target="_blank" rel="noopener">Source on GitHub</a>
+  </footer>
+
+</body>
+</html>
